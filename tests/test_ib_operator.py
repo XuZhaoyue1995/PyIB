@@ -118,6 +118,56 @@ class OperatorTests(unittest.TestCase):
             self.assertLess(float(np.max(np.abs(result - reference)) / np.max(np.abs(reference))), 1e-12)
         self.driver.enable_sparse(self.runtime.dt, operator="assembled")
 
+    def test_index_lists_select_what_the_face_masks_select(self):
+        core = self.core
+        m1 = np.asarray(core.m1)
+        np.testing.assert_array_equal(core.m1_idx, np.nonzero(m1)[0])
+        np.testing.assert_array_equal(core.b_idx, np.nonzero(~m1)[0])
+        np.testing.assert_array_equal(core.c1_all, core.F2C[:, 0])
+        np.testing.assert_array_equal(core.c2_m1, core.F2C[m1, 1])
+        self.assertGreater(core.b_idx.size, 0)
+        self.assertEqual(core.m1_idx.size + core.b_idx.size, core.nface)
+
+    def test_face_operators_equal_their_boolean_mask_form_bit_for_bit(self):
+        # The operators gather with index lists built once; these are the expressions
+        # with boolean masks that they replaced.
+        core = self.core
+        m1, F2C = core.m1, core.F2C
+        rng = np.random.default_rng(4)
+        face = rng.standard_normal(core.nface)
+        cellvec = rng.standard_normal((core.ncell, 3))
+        cell = rng.standard_normal(core.ncell)
+        cdiv = (np.bincount(F2C[:, 0], face, minlength=core.ncell)
+                - np.bincount(F2C[m1, 1], face[m1], minlength=core.ncell))
+        np.testing.assert_array_equal(core.cdiv(face), cdiv)
+        integr = (cellvec[F2C[:, 0]] * core.rf1).sum(axis=1)
+        integr[m1] -= (cellvec[F2C[m1, 1]] * core.rf2[m1]).sum(axis=1)
+        np.testing.assert_array_equal(core.integr_c2f(cellvec), integr)
+        interp = np.empty((core.ncell, 3))
+        for d in range(3):
+            interp[:, d] = (np.bincount(F2C[:, 0], face * core.rf1[:, d], minlength=core.ncell)
+                            - np.bincount(F2C[m1, 1], face[m1] * core.rf2[m1, d], minlength=core.ncell))
+        np.testing.assert_array_equal(core.interp_f2c(face), interp * core.vol_ci[:, None])
+        jump = np.empty(core.nface)
+        jump[m1] = cell[F2C[m1, 1]] - cell[F2C[m1, 0]]
+        jump[~m1] = -cell[F2C[~m1, 0]]
+        np.testing.assert_array_equal(core.cgrad_cellscalar(cell), jump)
+
+    def test_mask_positions_follow_a_replaced_mask(self):
+        driver = self.driver
+        original = driver.dir_mask
+        first = driver._mask_index("dir_mask")
+        np.testing.assert_array_equal(first, np.nonzero(original)[0])
+        self.assertIs(driver._mask_index("dir_mask"), first)
+        try:
+            replaced = np.zeros_like(original)
+            replaced[:3] = True
+            driver.dir_mask = replaced
+            np.testing.assert_array_equal(driver._mask_index("dir_mask"), [0, 1, 2])
+        finally:
+            driver.dir_mask = original
+        np.testing.assert_array_equal(driver._mask_index("dir_mask"), np.nonzero(original)[0])
+
     def test_threads_backend_reproduces_scipy_runs_bit_for_bit(self):
         results = {}
         for name, solver in (("scipy", {}), ("threads", {"cpu_sparse_backend": "threads", "cpu_sparse_threads": 3})):

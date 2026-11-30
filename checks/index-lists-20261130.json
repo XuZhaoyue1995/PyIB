@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "prepared_utc": "2026-11-30T13:23:15.136374+00:00",
+  "scope": "Time breakdown of a step of the oscillating-sphere benchmark with the stopping floor (solver.cg_reference_speed = 0.02) for the source of 0.2.0 (commit fbb7cc4, same solver source) and for the change that replaces boolean-mask indexing by index lists built once and writes out the three-component sums on CUDA; equivalence of the results of the two sources.",
+  "machine": {
+    "cpu": "Intel i9-9900K (8 cores)",
+    "gpu": "NVIDIA RTX 2080 8 GB",
+    "os": "Windows 11",
+    "python": "3.12.5",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "cupy": "13.6.0",
+    "precision": "float64",
+    "note": "single runs on 2026-11-30; another program held about 3.3 GB of the card; the CPU was not idle"
+  },
+  "method": "Sections of Driver.step timed with a device synchronisation before and after each section (timed_run); seconds_per_step from a run of the same case without that instrumentation; pieces of one CG iteration timed in isolation on the operator of the case after the run. D16: first 60 steps; D32: first 40 steps.",
+  "cuda_before_0_2_0": {
+    "d16": {
+      "steps": 60,
+      "seconds_per_step": 0.7128,
+      "seconds_per_step_median_after_step_10": 0.707,
+      "cg_iterations": 17140,
+      "helmholtz_solves": 240,
+      "timed_run": {
+        "step_seconds_total": 37.69,
+        "sections_seconds": {
+          "calc_vel": 3.463,
+          "spread": 0.561,
+          "conv_diff": 4.121,
+          "integr_c2f": 4.131,
+          "rot": 0.209,
+          "helm_solve": 24.869,
+          "direct_force": 0.189
+        },
+        "sections_calls": {
+          "calc_vel": 361,
+          "spread": 60,
+          "conv_diff": 300,
+          "integr_c2f": 240,
+          "rot": 240,
+          "helm_solve": 240,
+          "direct_force": 60
+        },
+        "milliseconds_per_cg_iteration": 1.4509
+      },
+      "operator": {
+        "interp_curl": {
+          "shape": [
+            442368,
+            467232
+          ],
+          "nnz": 3663360,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "viscous": {
+          "shape": [
+            442368,
+            442368
+          ],
+          "nnz": 3133440,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "rot_integr": {
+          "shape": [
+            467232,
+            442368
+          ],
+          "nnz": 3663360,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        }
+      },
+      "cg_iteration_pieces_ms_measured_in_isolation": {
+        "float64": {
+          "spmv_interp_curl": 0.23886749986559153,
+          "spmv_viscous": 0.1833425005315803,
+          "spmv_rot_integr": 0.21087249915581197,
+          "matvec_three_factors": 0.655975000699982,
+          "mask_set": 0.3548225009581074,
+          "dot": 0.15291250019799918,
+          "update_kernel": 0.10149500012630597,
+          "direction_kernel": 0.04678999976022169,
+          "whole_iteration": 1.4895566671233003
+        },
+        "float32": {
+          "spmv_interp_curl": 0.1607400001375936,
+          "spmv_viscous": 0.15916749980533496,
+          "spmv_rot_integr": 0.16260249976767227,
+          "matvec_three_factors": 0.5143050002516247,
+          "mask_set": 0.5701499991118908,
+          "dot": 0.17109749896917492,
+          "update_kernel": 0.06534999993164092,
+          "direction_kernel": 0.05154000100446865,
+          "whole_iteration": 1.7034766662012166
+        }
+      }
+    },
+    "d32": {
+      "steps": 40,
+      "seconds_per_step": 4.8761,
+      "seconds_per_step_median_after_step_10": 4.8776,
+      "cg_iterations": 21820,
+      "helmholtz_solves": 160,
+      "timed_run": {
+        "step_seconds_total": 178.491,
+        "sections_seconds": {
+          "calc_vel": 5.963,
+          "spread": 0.35,
+          "conv_diff": 8.076,
+          "integr_c2f": 18.606,
+          "rot": 0.655,
+          "helm_solve": 144.361,
+          "direct_force": 0.156
+        },
+        "sections_calls": {
+          "calc_vel": 241,
+          "spread": 40,
+          "conv_diff": 200,
+          "integr_c2f": 160,
+          "rot": 160,
+          "helm_solve": 160,
+          "direct_force": 40
+        },
+        "milliseconds_per_cg_iteration": 6.616
+      },
+      "operator": {
+        "interp_curl": {
+          "shape": [
+            3538944,
+            3637824
+          ],
+          "nnz": 28806144,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "viscous": {
+          "shape": [
+            3538944,
+            3538944
+          ],
+          "nnz": 24920064,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "rot_integr": {
+          "shape": [
+            3637824,
+            3538944
+          ],
+          "nnz": 28806144,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        }
+      },
+      "cg_iteration_pieces_ms_measured_in_isolation": {
+        "float64": {
+          "spmv_interp_curl": 1.6747399989981204,
+          "spmv_viscous": 1.4127649992587976,
+          "spmv_rot_integr": 1.6322725001373328,
+          "matvec_three_factors": 4.682017500454094,
+          "mask_set": 0.5202949992963113,
+          "dot": 0.35163499996997416,
+          "update_kernel": 0.6472599998232909,
+          "direction_kernel": 0.3430875003687106,
+          "whole_iteration": 6.911458333100502
+        },
+        "float32": {
+          "spmv_interp_curl": 1.0032125006546266,
+          "spmv_viscous": 0.8562025002902374,
+          "spmv_rot_integr": 0.9419149995665066,
+          "matvec_three_factors": 2.7773549998528324,
+          "mask_set": 0.4600700005539693,
+          "dot": 0.16968249983619899,
+          "update_kernel": 0.3195199999026954,
+          "direction_kernel": 0.12545749923447147,
+          "whole_iteration": 4.033359999690826
+        }
+      }
+    }
+  },
+  "cuda_after": {
+    "d16": {
+      "steps": 60,
+      "seconds_per_step": 0.3589,
+      "seconds_per_step_median_after_step_10": 0.3484,
+      "cg_iterations": 17140,
+      "helmholtz_solves": 240,
+      "timed_run": {
+        "step_seconds_total": 20.545,
+        "sections_seconds": {
+          "calc_vel": 2.013,
+          "spread": 0.471,
+          "conv_diff": 2.055,
+          "integr_c2f": 0.174,
+          "rot": 0.176,
+          "helm_solve": 15.356,
+          "direct_force": 0.172
+        },
+        "sections_calls": {
+          "calc_vel": 361,
+          "spread": 60,
+          "conv_diff": 300,
+          "integr_c2f": 240,
+          "rot": 240,
+          "helm_solve": 240,
+          "direct_force": 60
+        },
+        "milliseconds_per_cg_iteration": 0.8959
+      },
+      "operator": {
+        "interp_curl": {
+          "shape": [
+            442368,
+            467232
+          ],
+          "nnz": 3663360,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "viscous": {
+          "shape": [
+            442368,
+            442368
+          ],
+          "nnz": 3133440,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "rot_integr": {
+          "shape": [
+            467232,
+            442368
+          ],
+          "nnz": 3663360,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        }
+      },
+      "cg_iteration_pieces_ms_measured_in_isolation": {
+        "float64": {
+          "spmv_interp_curl": 0.2069274996756576,
+          "spmv_viscous": 0.17796500033000484,
+          "spmv_rot_integr": 0.2098625001963228,
+          "matvec_three_factors": 0.5802100000437349,
+          "mask_set": 0.31158499914454296,
+          "dot": 0.11912249901797622,
+          "update_kernel": 0.07931999862194061,
+          "direction_kernel": 0.04598499945132062,
+          "whole_iteration": 1.2160850000024461
+        },
+        "float32": {
+          "spmv_interp_curl": 0.12580250040628016,
+          "spmv_viscous": 0.10671000054571778,
+          "spmv_rot_integr": 0.11811250005848706,
+          "matvec_three_factors": 0.5243250008788891,
+          "mask_set": 0.3106724994722754,
+          "dot": 0.11623250029515475,
+          "update_kernel": 0.04130000015720725,
+          "direction_kernel": 0.023725000210106373,
+          "whole_iteration": 1.113496666463713
+        }
+      }
+    },
+    "d32": {
+      "steps": 40,
+      "seconds_per_step": 3.4649,
+      "seconds_per_step_median_after_step_10": 3.4907,
+      "cg_iterations": 21820,
+      "helmholtz_solves": 160,
+      "timed_run": {
+        "step_seconds_total": 138.952,
+        "sections_seconds": {
+          "calc_vel": 3.346,
+          "spread": 0.377,
+          "conv_diff": 3.801,
+          "integr_c2f": 0.75,
+          "rot": 0.593,
+          "helm_solve": 129.602,
+          "direct_force": 0.142
+        },
+        "sections_calls": {
+          "calc_vel": 241,
+          "spread": 40,
+          "conv_diff": 200,
+          "integr_c2f": 160,
+          "rot": 160,
+          "helm_solve": 160,
+          "direct_force": 40
+        },
+        "milliseconds_per_cg_iteration": 5.9396
+      },
+      "operator": {
+        "interp_curl": {
+          "shape": [
+            3538944,
+            3637824
+          ],
+          "nnz": 28806144,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "viscous": {
+          "shape": [
+            3538944,
+            3538944
+          ],
+          "nnz": 24920064,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        },
+        "rot_integr": {
+          "shape": [
+            3637824,
+            3538944
+          ],
+          "nnz": 28806144,
+          "dtype": "float64",
+          "index_dtype": "int32"
+        }
+      },
+      "cg_iteration_pieces_ms_measured_in_isolation": {
+        "float64": {
+          "spmv_interp_curl": 1.5428450002218597,
+          "spmv_viscous": 1.304474999778904,
+          "spmv_rot_integr": 1.4899625006364658,
+          "matvec_three_factors": 4.341425000166055,
+          "mask_set": 0.4071675008162856,
+          "dot": 0.2979049997520633,
+          "update_kernel": 0.5811524999444373,
+          "direction_kernel": 0.342507500317879,
+          "whole_iteration": 6.379639999552941
+        },
+        "float32": {
+          "spmv_interp_curl": 0.9244974993634969,
+          "spmv_viscous": 0.7709825003985316,
+          "spmv_rot_integr": 0.8644674991955981,
+          "matvec_three_factors": 2.593017499020789,
+          "mask_set": 0.4326775000663474,
+          "dot": 0.15501750021940097,
+          "update_kernel": 0.29012750019319355,
+          "direction_kernel": 0.11091250053141266,
+          "whole_iteration": 3.8411516667110845
+        }
+      }
+    }
+  },
+  "cuda_after_against_before_same_steps": {
+    "d16": {
+      "common_sampled_steps": 15,
+      "body_force_x_max_abs_diff_over_max_abs": 5.77107648549347e-15,
+      "force_fluid_x_max_abs_diff_over_max_abs": 2.8136972613066996e-15,
+      "largest_inner_solve_cg_iterations_equal_at": 15
+    },
+    "d32": {
+      "common_sampled_steps": 11,
+      "body_force_x_max_abs_diff_over_max_abs": 2.9616627504876075e-15,
+      "force_fluid_x_max_abs_diff_over_max_abs": 2.0417549212936492e-16,
+      "largest_inner_solve_cg_iterations_equal_at": 11
+    }
+  },
+  "cpu_bit_for_bit": {
+    "cpu_fixed_sphere_smoke": [
+      "history: 5 / 5 rows, 40 columns compared as text; ALL IDENTICAL",
+      "final_field: 44 arrays; ALL BITWISE IDENTICAL (float arrays), integer arrays equal"
+    ],
+    "cpu_oscillating_sphere_smoke": [
+      "history: 4 / 4 rows, 40 columns compared as text; ALL IDENTICAL",
+      "final_field: 44 arrays; ALL BITWISE IDENTICAL (float arrays), integer arrays equal"
+    ],
+    "cpu_fixed_sphere_re100_d8_gate": [
+      "history: 3 / 3 rows, 40 columns compared as text; ALL IDENTICAL",
+      "final_field: 44 arrays; ALL BITWISE IDENTICAL (float arrays), integer arrays equal"
+    ],
+    "cpu_oscillating_sphere_d8_k_matrix": [
+      "history: 8 / 8 rows, 40 columns compared as text; ALL IDENTICAL",
+      "final_field: 44 arrays; ALL BITWISE IDENTICAL (float arrays), integer arrays equal"
+    ],
+    "osc_D8_floor": [
+      "history: 20 / 20 rows, 40 columns compared as text; ALL IDENTICAL",
+      "final_field: 44 arrays; ALL BITWISE IDENTICAL (float arrays), integer arrays equal"
+    ]
+  },
+  "cpu_cases_note": "bundled examples of the same names; osc_D8_floor is the benchmark case at 8 cells per diameter with the floor, 20 steps; history columns compared as text except the step time",
+  "d16_six_periods_with_floor": {
+    "old_source_run_of_20261121": {
+      "stepping_seconds": 1254.4,
+      "seconds_per_step_median_of_sample_intervals": 0.7005
+    },
+    "new_source_run_of_20261130": {
+      "stepping_seconds": 564.6,
+      "seconds_per_step_median_of_sample_intervals": 0.3362
+    },
+    "history_new_against_old": {
+      "common_sampled_steps": 339,
+      "body_force_x_max_abs_diff_over_max_abs": 1.0305690669863265e-14,
+      "force_fluid_x_max_abs_diff_over_max_abs": 4.2950865327103075e-15,
+      "largest_inner_solve_cg_iterations_equal_at": 339
+    },
+    "force_harmonic_vector_error_old_new": [
+      0.11686628657988393,
+      0.11686628657988349
+    ],
+    "corrected_pressure_L2_sphere_exterior_old_new": [
+      0.03591155502767416,
+      0.03591155502767391
+    ],
+    "corrected_pressure_L2_two_sided_old_new": [
+      0.03667518202470895,
+      0.03667518202470904
+    ],
+    "pyib_validate_new": "VALID: case=D16_N280_inner4_cgfloor backend=cuda/cupy precision=float64 step=1680 history_rows=339 coverage=full_field force_balance_max=1.129593e-15 atol=1.000000e-09"
+  },
+  "cpu_d16_0_2_0_three_steps": {
+    "sections_seconds": {
+      "calc_vel": 1.446,
+      "spread": 0.071,
+      "conv_diff": 2.018,
+      "integr_c2f": 0.758,
+      "rot": 0.243,
+      "helm_solve": 23.802,
+      "direct_force": 0.02,
+      "step": 28.481
+    },
+    "sections_calls": {
+      "calc_vel": 19,
+      "spread": 3,
+      "conv_diff": 15,
+      "integr_c2f": 12,
+      "rot": 12,
+      "helm_solve": 12,
+      "direct_force": 3,
+      "step": 3
+    },
+    "cg_iterations": 860,
+    "cg_iteration_pieces_ms_measured_in_isolation": {
+      "float64": {
+        "matvec_three_factors_1_threads": 28.59656000509858,
+        "matvec_three_factors_4_threads": 15.700560004916042,
+        "matvec_three_factors_8_threads": 11.935369996353984,
+        "mask_set": 0.12321000103838743,
+        "dot": 0.2606599999126047,
+        "vector_updates": 7.924069999717176
+      },
+      "float32": {
+        "matvec_three_factors_1_threads": 13.61083000083454,
+        "matvec_three_factors_4_threads": 7.267029996728525,
+        "matvec_three_factors_8_threads": 7.312900002580136,
+        "mask_set": 0.14919000095687807,
+        "dot": 0.09540999890305102,
+        "vector_updates": 2.157390001229942
+      }
+    }
+  },
+  "cuda_primitives_at_d32_like_sizes_ms": {
+    "sum_axis_1_of_3570000_by_3": 53.91,
+    "written_out_as_two_additions": 0.63,
+    "bincount_contiguous_index": 3.3,
+    "bincount_strided_index": 5.88
+  },
+  "not_implemented": "float32 or mixed-precision iterations; the float32 pieces above are measurements only"
+}

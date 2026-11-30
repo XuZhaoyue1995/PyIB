@@ -320,13 +320,30 @@ class Driver:
         self.ib_kmatrix = correction
         return self
 
+    def _mask_index(self, name):
+        """Positions selected by the boolean attribute ``name``, built once per mask object.
+
+        ``vector[mask] = value`` makes the backend turn the mask into a position list
+        every time (on CUDA with a scan and a size read-back); inside the CG that cost
+        as much as one factor product on a small mesh.  The masks of a driver are
+        replaced as a whole when the boundary conditions change, never edited in
+        place, so the list is cached against the identity of the mask.
+        """
+        mask = getattr(self, name)
+        cache = self.__dict__.setdefault("_mask_index_cache", {})
+        hit = cache.get(name)
+        if hit is None or hit[0] is not mask:
+            hit = (mask, xp.nonzero(mask)[0])
+            cache[name] = hit
+        return hit[1]
+
     def helm_matvec(self, vector, dt):
         """Helmholtz operator with zero rows at the Dirichlet edges (the CG operator)."""
         if self.Asp is not None:
             out = self.Asp @ vector
         else:
             out = self.core.flow_mat(vector, alpd=self.ad, visc=self.visc, rou=self.rou, dt=dt)
-        out[self.dir_mask] = 0.0
+        out[self._mask_index("dir_mask")] = 0.0
         return out
 
     def momentum_residual(self, res_c0, U, vc, dt):
@@ -351,7 +368,8 @@ class Driver:
         """BC_s (INLET=LINEAR) -> U=curl(s) -> vc=interp_f2c(U) -> BC_vc ghosts."""
         core = self.core
         s = s.copy()
-        s[self.inlet_edges] = core.epos[self.inlet_edges, 1] * core.te[self.inlet_edges, 2]
+        inlet = self._mask_index("inlet_edges")
+        s[inlet] = core.epos[inlet, 1] * core.te[inlet, 2]
         U = core.curl(s)
         vc = xp.zeros((core.ncell + self.nghost, 3), dtype=real)
         vc[:core.ncell] = core.interp_f2c(U)
@@ -365,12 +383,22 @@ class Driver:
             gv[self._zf_m] = v1[self._zf_m]              # z-faces: ZEROGRAD (quasi-2D slab)
             vc[g] = gv
             return s, U, vc
-        nf = core.nf[bf]; Af2 = (core.Af[bf] ** 2)[:, None]; Uf = U[bf][:, None]
-        zero = self.bf_fam == 1                          # INLET: ZERO tangential velocity
-        vc[g[zero]] = Uf[zero] * nf[zero] / Af2[zero]
-        zg = ~zero                                       # others: ZEROGRAD
-        v1 = vc[c1[zg]]
-        vc[g[zg]] = v1 + (Uf[zg] - (v1 * nf[zg]).sum(axis=1, keepdims=True)) * nf[zg] / Af2[zg]
+        # Geometry and index lists of the two boundary families are constant; they are
+        # gathered once (same elements, same order as the boolean selections they replace).
+        bc = self.__dict__.get("_boundary_velocity_cache")
+        if bc is None or bc["bf"] is not bf or bc["bf_fam"] is not self.bf_fam:
+            nf = core.nf[bf]; Af2 = (core.Af[bf] ** 2)[:, None]
+            zero = xp.nonzero(self.bf_fam == 1)[0]       # INLET: ZERO tangential velocity
+            zg = xp.nonzero(~(self.bf_fam == 1))[0]      # others: ZEROGRAD
+            bc = {"bf": bf, "bf_fam": self.bf_fam, "zero": zero, "zg": zg,
+                  "g_zero": g[zero], "nf_zero": nf[zero], "Af2_zero": Af2[zero],
+                  "g_zg": g[zg], "c1_zg": c1[zg], "nf_zg": nf[zg], "Af2_zg": Af2[zg]}
+            self._boundary_velocity_cache = bc
+        Uf = U[bf][:, None]
+        vc[bc["g_zero"]] = Uf[bc["zero"]] * bc["nf_zero"] / bc["Af2_zero"]
+        v1 = vc[bc["c1_zg"]]
+        nf_zg = bc["nf_zg"]
+        vc[bc["g_zg"]] = v1 + (Uf[bc["zg"]] - (v1 * nf_zg).sum(axis=1, keepdims=True)) * nf_zg / bc["Af2_zg"]
         return s, U, vc
 
     def conv_diff(self, U, vc):
@@ -411,7 +439,8 @@ class Driver:
             tol1 = max(tol1, 3e-5); tol2 = max(tol2, 3e-5)
         core = self.core
         kw = dict(alpd=self.ad, visc=self.visc, rou=self.rou, dt=dt)
-        r = res_e.copy(); r[self.dir_mask] = 0.0
+        dirichlet = self._mask_index("dir_mask")
+        r = res_e.copy(); r[dirichlet] = 0.0
         initial_l2_squared = r.dot(r)
         x = s.copy()
         pp = r * self.prec
@@ -479,7 +508,7 @@ class Driver:
             scratch = np.empty_like(r)
         for m in range(1, cg_max + 1):
             w = (self.Asp @ pp) if self.Asp is not None else core.flow_mat(pp, **kw)
-            w[self.dir_mask] = 0.0
+            w[dirichlet] = 0.0
             denominator = pp.dot(w)
             # Exact convergence can precede the next scheduled device check.
             # Keep the converged iterate instead of producing 0/0 and NaNs.
@@ -506,7 +535,7 @@ class Driver:
         correction = x - s
         correction_image = (self.Asp @ correction) if self.Asp is not None else core.flow_mat(correction, **kw)
         true_residual = res_e - correction_image
-        true_residual[self.dir_mask] = 0.0
+        true_residual[dirichlet] = 0.0
         return finish(m, true_residual)
 
     def step(self, s, s_old, dt, dt_old, inner=3):

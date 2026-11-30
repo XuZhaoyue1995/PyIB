@@ -118,6 +118,71 @@ the per-step times in `history.csv`.
 
 The runs are recorded in `checks/validation-reruns-20261122.json`.
 
+## After 0.2.0: where a step with the floor spends its time, and two overheads removed
+
+Measured on 2026-11-30 on the same workstation (RTX 2080, CuPy 13.6, float64,
+factored operator, `cg_reference_speed = 0.02`), single runs of the first 60
+steps at D16 and 40 steps at D32 of the benchmark; another program held 3.3 GB
+of the card.  The parts of a step were timed with a device synchronisation
+before and after each part; the times per step are from runs without that
+instrumentation.  Not released: these changes are on top of `0.2.0`.
+
+With the floor the CG no longer dominates as it did: in `0.2.0` a third of a
+D16 step and a fifth of a D32 step were spent outside it, and inside it one
+assignment cost as much as a factor product.  Both had the same two causes,
+neither of them arithmetic:
+
+- **Boolean masks used as indices.**  `vector[mask] = 0` and `array[mask]` make
+  the backend turn the mask into a position list on every call (on CUDA with a
+  scan and a size read-back).  The masks in question never change (internal
+  faces, Dirichlet edges, boundary families).  One such assignment per CG
+  iteration took 0.35 ms at D16, where the three factor products together take
+  0.66 ms.
+- **CuPy's reduction along a short axis.**  `(a * b).sum(axis=1)` over the three
+  components of 3.6 million rows took 54 ms; written as two additions it takes
+  0.6 ms.  This made `integr_c2f`, called four times per step, a tenth of the
+  step.
+
+The position lists are now built once and the component sums are written out
+on CUDA (NumPy keeps its own reduction).  The same elements are combined in the
+same order as before.
+
+| | D16 `0.2.0` | D16 now | D32 `0.2.0` | D32 now |
+|---|---:|---:|---:|---:|
+| Time per step | 0.713 s | 0.359 s | 4.88 s | 3.47 s |
+| Speed-up | | 1.99 | | 1.41 |
+| One CG iteration (in the run) | 1.45 ms | 0.90 ms | 6.62 ms | 5.94 ms |
+| `integr_c2f`, per call | 17.2 ms | 0.73 ms | 116 ms | 4.7 ms |
+| Share of the step: Helmholtz CG | 66.0% | 74.7% | 80.9% | 93.3% |
+| Share: `integr_c2f` | 11.0% | 0.8% | 10.4% | 0.5% |
+| Share: convection and diffusion | 10.9% | 10.0% | 4.5% | 2.7% |
+| Share: velocity from the stream function | 9.2% | 9.8% | 3.3% | 2.4% |
+| Share: immersed boundary and the rest | 3.0% | 4.6% | 0.9% | 1.0% |
+
+The whole six-period D16 run with the floor took 565 s of stepping instead of
+1,254 s (0.336 s instead of 0.700 s per step in the median, 2.08 times; the
+earlier run has a slow stretch, so its total overstates the gain).
+
+Results: on the CPU five cases give bit-identical `history.csv` columns and
+final fields with the old and the new source (the three bundled examples named
+below, the bundled K-matrix example and 20 steps of the D8 oscillating sphere
+with the floor).  On CUDA, where two runs of the same code already differ in
+the last digits, the body force of the new source stays within 5.8e-15 (D16,
+60 steps) and 3.0e-15 (D32, 40 steps) of the old one, and over the whole D16
+run within 1.0e-14 with the same CG iteration counts at all 339 sampled steps;
+the error figures of that run are unchanged (11.6866%, 3.5912%, two-sided
+3.6675%).  The lists cost three integers per face of device memory.
+
+What one CG iteration consists of after the change, D32, each piece timed in
+isolation: the three factor products 4.7 ms, two dot products 0.7 ms, the two
+fused vector updates 1.0 ms.  Measured for a later step and **not implemented**: with the
+operator and the vectors in float32 the same iteration takes 4.0 ms instead of
+6.9 ms at D32 (1.7 times) and is not faster at D16; on the CPU at D16 the three
+factor products take 28.6 ms with SciPy and 11.9 ms with the `threads` backend
+on 8 threads, while the NumPy vector updates take 7.9 ms on one thread.
+
+The measurements are recorded in `checks/index-lists-20261130.json`.
+
 ## Results unchanged?
 
 - **`operator = "assembled"`, K-matrix off, CPU:** bit-identical to the as-found

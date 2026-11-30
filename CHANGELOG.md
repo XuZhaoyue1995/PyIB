@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (after `0.2.0`)
+
+### Changed
+
+- **Less overhead around the arithmetic, same results.**  Boolean masks used as
+  indices (internal faces, Dirichlet and inlet edges, boundary families) are
+  replaced by position lists built once, and on CUDA the three-component sums of
+  `integr_c2f` are written out instead of reduced along an axis.  Benchmark with
+  the stopping floor on an RTX 2080: 0.713 s to 0.359 s per step at D16 and
+  4.88 s to 3.47 s at D32; the six-period D16 run takes 565 s instead of 1,254 s.
+  On the CPU five compared cases are bit-identical to `0.2.0`; on CUDA the body
+  force stays within 1e-14 of the previous source over the six-period D16 run,
+  with the same CG iteration counts and the same error figures.  See
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and
+  `checks/index-lists-20261130.json`.
+- A checkpoint records the hashes of the solver source and is resumed only by
+  the same source, as before; checkpoints of `0.2.0` are therefore not resumed
+  by this source.
+- Tests: three more in `tests/test_ib_operator.py` (69 in total on Windows with
+  the OpenMP class skipped).
+
 ## 0.2.0 — 2026-11-22 (changes since `0.1.0rc2`, commit `a7003dd`)
 
 First release after `0.1.0rc2`, tagged `v0.2.0`.  It also carries the CPU

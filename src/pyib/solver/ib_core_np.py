@@ -17,7 +17,21 @@ Stream-function / vorticity formulation:  s (edge stream fn) -> U=curl(s) (face
 flux) -> vc=interp_f2c(U) (cell velocity).  Elliptic operator = flow_mat.
 """
 import numpy as np
-from backend import xp, asreal, real   # numpy/cupy backend; asreal casts floats to working dtype; real = working float dtype
+from backend import xp, asreal, real, GPU   # numpy/cupy backend; asreal casts floats to working dtype; real = working float dtype
+
+
+def sum_components(a):
+    """Sum of an (n, 3) array over its three columns.
+
+    On CUDA the sum is written out, a[:, 0] + a[:, 1] + a[:, 2].  CuPy's reduction
+    along a short axis took 54 ms for 3.6 million rows where the two additions take
+    0.6 ms (CuPy 13.6, RTX 2080), which made integr_c2f a tenth of a time step.
+    The terms are added left to right as in the reduction.  NumPy keeps its own
+    reduction, so CPU results stay bit for bit what they were.
+    """
+    if GPU:
+        return a[:, 0] + a[:, 1] + a[:, 2]
+    return a.sum(axis=1)
 
 
 class IBCore:
@@ -125,6 +139,16 @@ class IBCore:
                      "vol_ci", "AoL", "Af", "nf", "matr", "cpos", "epos", "te"):
             setattr(self, name, asreal(getattr(self, name)))   # floats -> working dtype (FP32/FP64), ints/bool unchanged
 
+        # ---- constant index lists of the internal / boundary face split ----
+        # A boolean mask used as an index is turned into such a list by the backend on
+        # every call (on CUDA with a scan and a size read-back).  The split never
+        # changes, so the lists are built once; the operators below gather with them.
+        # Same elements in the same order as the masks select: the results are unchanged.
+        self.m1_idx = xp.nonzero(self.m1)[0]              # internal faces, ascending
+        self.c1_all = xp.ascontiguousarray(self.F2C[:, 0])   # first cell of every face (contiguous for bincount)
+        self.c2_m1 = self.F2C[self.m1_idx, 1]             # second cell of every internal face
+        self.b_idx = xp.nonzero(~self.m1)[0]              # boundary faces, ascending
+
     # ---- operators (backend bincount reductions over the mesh incidence arrays) ----
     def rot(self, face):                 # face -> edge ; ROT[e] += sum_links fe_sign*face[lf_face]
         # bincount always returns float64; cast back to the working dtype to keep FP32 pure
@@ -134,35 +158,34 @@ class IBCore:
         return xp.bincount(self.lf_face, self.fe_sign_link * edge[self.lf_edge], minlength=self.nface).astype(real, copy=False)
 
     def cdiv(self, face):                # face -> cell ; CDIV[c1]+=face, CDIV[c2]-=face
-        m1 = self.m1
-        return (xp.bincount(self.F2C[:, 0], face, minlength=self.ncell)
-                - xp.bincount(self.F2C[m1, 1], face[m1], minlength=self.ncell)).astype(real, copy=False)
+        return (xp.bincount(self.c1_all, face, minlength=self.ncell)
+                - xp.bincount(self.c2_m1, face[self.m1_idx], minlength=self.ncell)).astype(real, copy=False)
 
     def cgrad(self, cell_ext):           # cell -> face ; face = cell[c2]-cell[c1]  (cell_ext incl ghost values)
         return cell_ext[self.F2C[:, 1]] - cell_ext[self.F2C[:, 0]]
 
     def integr_c2f(self, cellvec):       # cell vec -> face ; dot(cell[c1],rf1)-dot(cell[c2],rf2)
-        out = (cellvec[self.F2C[:, 0]] * self.rf1).sum(axis=1)
-        m1 = self.m1
-        out[m1] -= (cellvec[self.F2C[m1, 1]] * self.rf2[m1]).sum(axis=1)
+        out = sum_components(cellvec[self.c1_all] * self.rf1)
+        idx = self.m1_idx
+        out[idx] -= sum_components(cellvec[self.c2_m1] * self.rf2[idx])
         return out
 
     def interp_f2c(self, face):          # face -> cell vec ; vol_ci*(sum_c1 face*rf1 - sum_c2 face*rf2)
-        m1 = self.m1; c0 = self.F2C[:, 0]; c1 = self.F2C[m1, 1]
-        fm = face[m1]
+        idx = self.m1_idx; c0 = self.c1_all; c1 = self.c2_m1
+        fm = face[idx]
         out = xp.empty((self.ncell, 3), dtype=real)
         for d in range(3):
             out[:, d] = (xp.bincount(c0, face * self.rf1[:, d], minlength=self.ncell)
-                         - xp.bincount(c1, fm * self.rf2[m1, d], minlength=self.ncell))
+                         - xp.bincount(c1, fm * self.rf2[idx, d], minlength=self.ncell))
         return out * self.vol_ci[:, None]
 
     def grad_recon(self, face_jump):     # face jumps (=cgrad(phi)) -> cell gradient via matr LU
         # RHS[c] = 0.5*sum_faces face_jump*nf (added to BOTH c1,c2) ; grad = matr^{-1} RHS
-        m1 = self.m1; w = 0.5 * face_jump
+        idx = self.m1_idx; w = 0.5 * face_jump
         rhs = xp.empty((self.ncell, 3), dtype=real)
         for d in range(3):
-            rhs[:, d] = (xp.bincount(self.F2C[:, 0], w * self.nf[:, d], minlength=self.ncell)
-                         + xp.bincount(self.F2C[m1, 1], w[m1] * self.nf[m1, d], minlength=self.ncell))
+            rhs[:, d] = (xp.bincount(self.c1_all, w * self.nf[:, d], minlength=self.ncell)
+                         + xp.bincount(self.c2_m1, w[idx] * self.nf[idx, d], minlength=self.ncell))
         return xp.linalg.solve(self.matr, rhs[..., None])[..., 0]
 
     def flow_mat(self, pp, alpd=0.0, visc=0.0, rou=1.0, dt=0.0):
@@ -177,9 +200,9 @@ class IBCore:
     def cgrad_cellscalar(self, cell):
         # The homogeneous elliptic correction uses zero boundary ghost values;
         # only volume cells are stored, so boundary face jumps are -cell[c1].
-        out = xp.empty(self.nface, dtype=cell.dtype); m1 = self.m1
-        out[m1] = cell[self.F2C[m1, 1]] - cell[self.F2C[m1, 0]]
-        out[~m1] = -cell[self.F2C[~m1, 0]]
+        out = xp.empty(self.nface, dtype=cell.dtype); idx = self.m1_idx; b = self.b_idx
+        out[idx] = cell[self.c2_m1] - cell[self.F2C[idx, 0]]
+        out[b] = -cell[self.F2C[b, 0]]
         return out
 
 
