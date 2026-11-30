@@ -277,6 +277,26 @@ class StoppingFloorTests(unittest.TestCase):
         self.assertAlmostEqual(runtime.driver.cg_xnorm_min, float(uniform @ uniform), places=12)
         self.assertEqual(runtime.driver.ib_kmatrix.xnorm_min, runtime.driver.cg_xnorm_min)
 
+    def test_auto_floor_is_the_peak_speed_of_a_body_oscillating_in_fluid_at_rest(self):
+        # The default: a fixed sphere in a stream, where the stream sets |psi|^2 and the floor is off.
+        self.assertEqual(C.validate_config({})["solver"]["cg_reference_speed"], 0.0)
+        moving = case("osc", k_matrix=False)             # oscillating in a stream: off as well
+        self.assertEqual(C.validate_config(moving)["solver"]["cg_reference_speed"], 0.0)
+        moving["physics"]["inflow_speed"] = 0.0          # fluid at rest: peak body speed 2 pi f A
+        resolved = C.validate_config(moving)["solver"]["cg_reference_speed"]
+        self.assertAlmostEqual(resolved, 2.0 * np.pi * 0.5 * 0.02, places=15)
+        self.assertEqual(C.validate_config(C.validate_config(moving))["solver"]["cg_reference_speed"], resolved)
+        moving["solver"]["cg_reference_speed"] = "auto"
+        self.assertEqual(C.validate_config(moving)["solver"]["cg_reference_speed"], resolved)
+        moving["solver"]["cg_reference_speed"] = 0.0     # an explicit zero switches the floor off
+        self.assertEqual(C.validate_config(moving)["solver"]["cg_reference_speed"], 0.0)
+        runtime = C.build_runtime(C.validate_config(moving))
+        self.assertEqual(runtime.driver.cg_xnorm_min, 0.0)
+        for bad in ("on", -1.0, float("nan")):
+            moving["solver"]["cg_reference_speed"] = bad
+            with self.assertRaises(C.CaseConfigError):
+                C.validate_config(moving)
+
     def test_floor_reduces_iterations_and_changes_the_force_little(self):
         # Sphere oscillating in fluid at rest inside a closed box (the benchmark set-up, D = 8h):
         # |psi|^2 is small, so without the floor the stopping test is purely relative.

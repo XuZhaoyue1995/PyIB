@@ -37,8 +37,10 @@ def parse_args(argv=None):
     parser.add_argument("--cpu-sparse-threads", type=int, help="Thread count of the threads/openmp backends; use 1 with SciPy")
     parser.add_argument("--operator", choices=("assembled", "factored"),
                         help="override solver.operator (factored: default, three sparse factors; assembled: one product matrix)")
-    parser.add_argument("--cg-reference-speed", type=float,
-                        help="override solver.cg_reference_speed (floor of the CG stopping test; 0 = off, the default)")
+    parser.add_argument("--cg-reference-speed", type=lambda text: text if text == "auto" else float(text),
+                        metavar="SPEED|auto",
+                        help="override solver.cg_reference_speed (floor of the CG stopping test): a speed, 0 = off, "
+                             "or auto (the default: the peak speed of a body oscillating in fluid at rest, off otherwise)")
     parser.add_argument("--k-matrix", choices=("on", "off"),
                         help="override ib.k_matrix.enabled (constrained force update; off by default)")
     parser.add_argument("--steps", type=int, help="override the target total step count")

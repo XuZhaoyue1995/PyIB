@@ -99,7 +99,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "solver": {"sparse": True, "operator": "factored", "cpu_sparse_backend": "scipy", "cpu_sparse_threads": 1,
                "cg_check_interval": 20, "cg_max_iterations": 1000, "fail_on_cg_nonconvergence": False,
-               "cg_reference_speed": 0.0},
+               "cg_reference_speed": "auto"},
     "output": {
         "sample_every": 10,
         "checkpoint_every": 1000,
@@ -470,10 +470,20 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     )
     if config["solver"]["operator"] not in ("assembled", "factored"):
         raise CaseConfigError("solver.operator must be 'assembled' or 'factored'")
+    if isinstance(config["solver"]["cg_reference_speed"], str):
+        if config["solver"]["cg_reference_speed"] != "auto":
+            raise CaseConfigError("solver.cg_reference_speed must be a non-negative number or 'auto'")
+        # 'auto' (the default) is resolved here, so a stored configuration always holds the
+        # number that was used.  A body oscillating in fluid at rest gets its peak speed as
+        # the reference; with an inflow the stream itself sets |psi|^2 and the floor stays off.
+        quiescent = case_kind == "oscillating_sphere" and physics["inflow_speed"] == 0.0
+        config["solver"]["cg_reference_speed"] = (
+            2.0 * np.pi * motion["frequency"] * motion["amplitude"] if quiescent else 0.0
+        )
     try:
         config["solver"]["cg_reference_speed"] = float(config["solver"]["cg_reference_speed"])
     except (TypeError, ValueError) as exc:
-        raise CaseConfigError("solver.cg_reference_speed must be numeric") from exc
+        raise CaseConfigError("solver.cg_reference_speed must be a non-negative number or 'auto'") from exc
     if not np.isfinite(config["solver"]["cg_reference_speed"]) or config["solver"]["cg_reference_speed"] < 0.0:
         raise CaseConfigError("solver.cg_reference_speed must be finite and non-negative")
     config["solver"]["cg_check_interval"] = _positive_int(
