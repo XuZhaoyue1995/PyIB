@@ -41,6 +41,8 @@ def parse_args(argv=None):
                         metavar="SPEED|auto",
                         help="override solver.cg_reference_speed (floor of the CG stopping test): a speed, 0 = off, "
                              "or auto (the default: the peak speed of a body oscillating in fluid at rest, off otherwise)")
+    parser.add_argument("--cg-precision", choices=("float64", "mixed"),
+                        help="override solver.cg_precision (mixed: float32 CG inside float64 refinement; float64 is the default)")
     parser.add_argument("--k-matrix", choices=("on", "off"),
                         help="override ib.k_matrix.enabled (constrained force update; off by default)")
     parser.add_argument("--steps", type=int, help="override the target total step count")
@@ -73,6 +75,8 @@ def main(argv=None) -> int:
         raw.setdefault("solver", {})["operator"] = args.operator
     if args.cg_reference_speed is not None:
         raw.setdefault("solver", {})["cg_reference_speed"] = args.cg_reference_speed
+    if args.cg_precision is not None:
+        raw.setdefault("solver", {})["cg_precision"] = args.cg_precision
     if args.k_matrix is not None:
         raw.setdefault("ib", {}).setdefault("k_matrix", {})["enabled"] = args.k_matrix == "on"
 

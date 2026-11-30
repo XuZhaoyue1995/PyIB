@@ -35,8 +35,8 @@ import zipfile
 import numpy as np
 
 
-RESULT_SCHEMA_VERSION = 7
-CHECKPOINT_SCHEMA_VERSION = 5
+RESULT_SCHEMA_VERSION = 8
+CHECKPOINT_SCHEMA_VERSION = 6
 
 HISTORY_COLUMNS = (
     "step",
@@ -601,7 +601,9 @@ def _validate_config(config_value: Any) -> dict[str, Any]:
         )
 
     solver = _as_mapping(config["solver"], "config.solver")
-    _exact_keys(solver, {"sparse", "operator", "cpu_sparse_backend", "cpu_sparse_threads", "cg_check_interval", "cg_max_iterations", "fail_on_cg_nonconvergence", "cg_reference_speed"}, "config.solver")
+    _exact_keys(solver, {"sparse", "operator", "cpu_sparse_backend", "cpu_sparse_threads", "cg_check_interval", "cg_max_iterations", "fail_on_cg_nonconvergence", "cg_reference_speed", "cg_precision"}, "config.solver")
+    _require(_json_string(solver["cg_precision"], "config.solver.cg_precision") in ("float64", "mixed"),
+             "config.solver.cg_precision must be float64 or mixed")
     _require(_json_number(solver["cg_reference_speed"], "config.solver.cg_reference_speed") >= 0.0,
              "config.solver.cg_reference_speed must be non-negative")
     _require(_json_string(solver["operator"], "config.solver.operator") in ("assembled", "factored"),

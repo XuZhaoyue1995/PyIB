@@ -20,20 +20,20 @@
     {
       "source_relative_path": "solver/cfdagent_ib.py",
       "package_path": "src/pyib/solver/cfdagent_ib.py",
-      "sha256": "d7a6710fdab7c2a3cd30ad43c93ec789d3b4df5a8ec6a0f7f009659bda6af9cf",
-      "bytes": 4574,
+      "sha256": "0fcdbbeeb9d8573f9759bda6b15f06c570ab63e57d45b5c3950801d96a1fc30c",
+      "bytes": 5102,
       "original_source_sha256": "31aa82f7be148c3f5a8f527e1b8b9490eed7345c0e6c4cc31c9503353bdbb81f",
       "original_source_bytes": 2981,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Command-line overrides --operator and --k-matrix; threads CPU backend selectable."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Command-line overrides --operator and --k-matrix; threads CPU backend selectable. 2026-11-30: --cg-reference-speed accepts auto; --cg-precision."
     },
     {
       "source_relative_path": "solver/ib_case.py",
       "package_path": "src/pyib/solver/ib_case.py",
-      "sha256": "6a07260a1d74502b6770908b0cd53246fbe5875aee290e968f9e93ea94faf24f",
-      "bytes": 77765,
+      "sha256": "8928e22d8c64816a27893acc842add571d2985bd2866b7dc69cc39e91ce7b836",
+      "bytes": 79752,
       "original_source_sha256": "09f0657f7ed1c3f453604e3b4e74170dbc4804c14a0938aa3675b60f315ab240",
       "original_source_bytes": 71161,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Configuration ib.k_matrix (default off), solver.operator, output.residual_state; result schema 7 / checkpoint schema 5."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Configuration ib.k_matrix (default off), solver.operator, output.residual_state; result schema 7 / checkpoint schema 5. 2026-11-30: solver.cg_reference_speed accepts 'auto' (new default, resolved when the case is read); solver.cg_precision; result schema 8, checkpoint schema 6."
     },
     {
       "source_relative_path": "solver/ib_core_np.py",
@@ -47,11 +47,11 @@
     {
       "source_relative_path": "solver/ib_driver_np.py",
       "package_path": "src/pyib/solver/ib_driver_np.py",
-      "sha256": "26e6ffb6d51d0eecc26e3b4084c7e803d07e59ba53e2a661da29616d308559a3",
-      "bytes": 37516,
+      "sha256": "f8d12705ebf95fa63ec97510327944e716ef507aea6844cd2ed28a4923e4bc50",
+      "bytes": 45062,
       "original_source_sha256": "0f39341f7e2120a08c5e8ee923eea7f49cdf6475e7e6a663ee1c96fede8bb85b",
       "original_source_bytes": 29032,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Factored operator option, in-place CG vector updates (same arithmetic), optional constrained force update branch, optional step-end residual. 2026-11-30: cached position lists for the Dirichlet and inlet edge masks and for the boundary-velocity families (same arithmetic)."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Factored operator option, in-place CG vector updates (same arithmetic), optional constrained force update branch, optional step-end residual. 2026-11-30: cached position lists for the Dirichlet and inlet edge masks and for the boundary-velocity families (same arithmetic). 2026-11-30: optional mixed-precision Helmholtz solve (float32 CG inside float64 refinement, solver.cg_precision); the float64 solve is unchanged."
     },
     {
       "source_relative_path": "solver/ib_immersed.py",
@@ -104,11 +104,11 @@
     {
       "source_relative_path": "solver/validate_ib_result.py",
       "package_path": "src/pyib/solver/validate_ib_result.py",
-      "sha256": "1e02a26e54a1f6d3fbc5a7e91bf386592a400df7613082779520f3dd8cea0dfc",
-      "bytes": 83401,
+      "sha256": "b79788b28a1cdfe03338068f19903953fb0ba7a986bee46aa7283dda2a1a698d",
+      "bytes": 83590,
       "original_source_sha256": "22790438a354d868b2b32ba0d911d3071a31f47214235830799b23b2a62dc8fb",
       "original_source_bytes": 79693,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Accepts the new configuration keys, result schema 7 and K-matrix runs."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Accepts the new configuration keys, result schema 7 and K-matrix runs. 2026-11-30: accepts solver.cg_precision; result schema 8, checkpoint schema 6."
     },
     {
       "source_relative_path": "solver/ib_cpu_sparse.py",

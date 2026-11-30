@@ -125,6 +125,10 @@ class Driver:
     # not construct a mesh through __init__.
     cg_max_iterations = 1000
     fail_on_cg_nonconvergence = False
+    cg_precision = "float64"            # "mixed": float32 CG inside float64 refinement (enable_sparse)
+    Asp_single = None                   # float32 copy of the sparse operator of a mixed solve
+    mixed_inner_reduction = 1e-4        # residual reduction asked of one float32 cycle
+    mixed_max_cycles = 50
 
     def __init__(self, core, mesh, visc, rou=1.0, ac=0.5, ad=0.5, *,
                  cg_max_iterations=1000, fail_on_cg_nonconvergence=False):
@@ -277,7 +281,8 @@ class Driver:
         self.time = float(t0)
         return self
 
-    def enable_sparse(self, dt, *, cpu_backend="scipy", cpu_threads=1, operator="assembled"):
+    def enable_sparse(self, dt, *, cpu_backend="scipy", cpu_threads=1, operator="assembled",
+                      cg_precision="float64"):
         """Assemble flow_mat as a constant sparse operator; CG then uses A@p (fast matvec)
         instead of the python operator chain.  CG (not direct LU) because the stream-
         function operator has a gauge null space that LU can't factor but CG handles.
@@ -291,6 +296,19 @@ class Driver:
                          precision="float32" if FP32 else "float64")
         if operator not in {"assembled", "factored"}:
             raise ValueError("operator must be 'assembled' or 'factored'")
+        if cg_precision not in {"float64", "mixed"}:
+            raise ValueError("cg_precision must be 'float64' or 'mixed'")
+        if cg_precision == "mixed" and (FP32 or cpu_backend == "openmp"):
+            raise ValueError("cg_precision='mixed' needs float64 working precision and the scipy or threads CPU backend")
+
+        def single(matrix):
+            # float32 values on the index arrays of the float64 matrix (no second copy of the indices)
+            if GPU:
+                import cupyx.scipy.sparse as csp
+                return csp.csr_matrix((matrix.data.astype(xp.float32), matrix.indices, matrix.indptr), shape=matrix.shape)
+            import scipy.sparse as sp
+            return sp.csr_matrix((matrix.data.astype(np.float32), matrix.indices, matrix.indptr),
+                                 shape=matrix.shape, copy=False)
 
         def wrap(matrix):
             if cpu_backend == "openmp":
@@ -300,15 +318,25 @@ class Driver:
             return matrix
 
         kw = dict(alpd=self.ad, visc=self.visc, rou=self.rou, dt=dt)
+        self.cg_precision = cg_precision
+        self.Asp_single = None
         if operator == "factored":
             factored = build_factored(self.core, **kw)
+            if cg_precision == "mixed":
+                from ib_sparse import FactoredOperator
+                self.Asp_single = FactoredOperator(*(
+                    None if matrix is None else wrap(single(matrix))
+                    for matrix in (factored.rot_integr, factored.viscous, factored.interp_curl)))
             factored.rot_integr = wrap(factored.rot_integr)
             factored.interp_curl = wrap(factored.interp_curl)
             if factored.viscous is not None:
                 factored.viscous = wrap(factored.viscous)
             self.Asp = factored
         else:
-            self.Asp = wrap(build_A(self.core, **kw))
+            assembled = build_A(self.core, **kw)
+            if cg_precision == "mixed":
+                self.Asp_single = wrap(single(assembled))
+            self.Asp = wrap(assembled)
         self.sparse_operator = operator
         return self
 
@@ -435,6 +463,8 @@ class Driver:
         )
         if not isinstance(self.fail_on_cg_nonconvergence, (bool, np.bool_)):
             raise ValueError("fail_on_cg_nonconvergence must be a boolean")
+        if self.cg_precision == "mixed" and self.Asp_single is not None:
+            return self._helm_solve_mixed(res_e, s, tol1, tol2, cg_max)
         if FP32:                                          # float32 CG floor ~1e-6; 1e-9 unreachable
             tol1 = max(tol1, 3e-5); tol2 = max(tol2, 3e-5)
         core = self.core
@@ -537,6 +567,120 @@ class Driver:
         true_residual = res_e - correction_image
         true_residual[dirichlet] = 0.0
         return finish(m, true_residual)
+
+    def _cg_cycle(self, operator, prec, r, target, limit, dirichlet):
+        """Preconditioned CG from a zero start for ``operator d = r``, in the precision of ``r``.
+
+        Stops when the preconditioned residual ``r.z`` is below ``target`` at a scheduled
+        check, or after ``limit`` iterations.  ``r`` is overwritten.  Returns ``(d, iterations)``.
+        """
+        d = xp.zeros_like(r); z = xp.empty_like(r)
+        pp = r * prec
+        eta = pp.dot(r)
+        infinity = xp.asarray(xp.inf, dtype=r.dtype)
+        check = self.cg_check_interval
+        if GPU:
+            update, direction = _cg_kernels()
+        else:
+            scratch = np.empty_like(r)
+        m = 0
+        for m in range(1, int(limit) + 1):
+            w = operator @ pp
+            w[dirichlet] = 0.0
+            denominator = pp.dot(w)
+            if GPU:
+                update(pp, w, prec, eta, denominator, infinity, d, r, z)
+            else:
+                alf = eta / xp.where(denominator != 0.0, denominator, infinity)
+                np.multiply(pp, alf, out=scratch); d += scratch
+                np.multiply(w, alf, out=scratch); r -= scratch
+                np.multiply(r, prec, out=z)
+            eta_new = z.dot(r)
+            if m % check == 0:
+                checked_eta = float(eta_new)
+                if not np.isfinite(checked_eta) or checked_eta < target:
+                    break
+            if GPU:
+                direction(z, eta_new, eta, infinity, pp)
+            else:
+                beta = eta_new / xp.where(eta != 0.0, eta, infinity)
+                pp *= beta; pp += z
+            eta = eta_new
+        return d, m
+
+    def _helm_solve_mixed(self, res_e, s, tol1, tol2, cg_max):
+        """The Helmholtz solve as float64 iterative refinement around float32 CG.
+
+        The stopping test is the one of ``helm_solve`` and is evaluated on the float64
+        residual ``res_e - A (x - s)`` after every cycle, so the accepted iterate meets
+        it in double precision.  A cycle runs CG on float32 copies of the operator and
+        of the residual and is asked for ``mixed_inner_reduction`` of the residual (or
+        for the final threshold, whichever is looser).  If a float32 cycle no longer
+        halves the residual the remaining cycles run in float64.  The accepted iterate
+        differs from the one of the float64 solve within the stopping tolerance.
+        """
+        single = xp.float32
+        dirichlet = self._mask_index("dir_mask")
+        prec = self.prec
+        cache = self.__dict__.get("_prec_single")
+        if cache is None or cache[0] is not prec:
+            cache = (prec, prec.astype(single))
+            self._prec_single = cache
+        prec_single = cache[1]
+        r = res_e.copy(); r[dirichlet] = 0.0
+        initial_l2_squared = float(r.dot(r))
+        x = s.copy()
+        eta = float((r * prec).dot(r))
+        xnorm = float(x.dot(x)) + 1e-16
+        if self.cg_xnorm_min > 0.0:
+            xnorm = max(xnorm, float(self.cg_xnorm_min))
+        err_tot = xnorm * (tol1 ** 2) + (tol2 ** 2) * eta
+        iterations = 0; cycles = 0; in_single = True
+        while eta >= err_tot and iterations < cg_max and cycles < self.mixed_max_cycles:
+            cycles += 1
+            if in_single:
+                target = max(0.25 * err_tot, self.mixed_inner_reduction ** 2 * eta)
+                d, m = self._cg_cycle(self.Asp_single, prec_single, r.astype(single), target,
+                                      cg_max - iterations, dirichlet)
+            else:
+                d, m = self._cg_cycle(self.Asp, prec, r, err_tot, cg_max - iterations, dirichlet)
+                self.mixed_double_cycles = self.__dict__.get("mixed_double_cycles", 0) + 1
+            iterations += m
+            x += d
+            r = res_e - (self.Asp @ (x - s))
+            r[dirichlet] = 0.0
+            eta_new = float((r * prec).dot(r))
+            if in_single and not eta_new < 0.25 * eta:
+                in_single = False
+            eta = eta_new
+        l2_final = float(r.dot(r))
+        finite = bool(np.isfinite(eta) and np.isfinite(l2_final) and eta >= 0.0 and l2_final >= 0.0)
+        self.last_helm_m = int(iterations)
+        self.last_helm_cycles = int(cycles)
+        self.last_helm_rel_residual = (
+            float(np.sqrt(l2_final / initial_l2_squared)) if finite and initial_l2_squared > 0.0
+            else (0.0 if finite and l2_final == 0.0 else float("inf"))
+        )
+        self.last_helm_tolerance_ratio = (
+            float(np.sqrt(eta / err_tot)) if finite and err_tot > 0.0
+            else (0.0 if finite and eta == 0.0 else float("inf"))
+        )
+        self.last_helm_converged = bool(finite and eta <= err_tot)
+        if self.fail_on_cg_nonconvergence and not self.last_helm_converged:
+            self.helmholtz_iterations_last_step = max(
+                getattr(self, "helmholtz_iterations_last_step", 0), int(iterations))
+            self.helmholtz_relative_residual_last_step = max(
+                getattr(self, "helmholtz_relative_residual_last_step", 0.0), self.last_helm_rel_residual)
+            self.helmholtz_tolerance_ratio_last_step = max(
+                getattr(self, "helmholtz_tolerance_ratio_last_step", 0.0), self.last_helm_tolerance_ratio)
+            self.helmholtz_converged_last_step = False
+            raise RuntimeError(
+                "Helmholtz CG (mixed precision) did not converge: "
+                f"iterations={iterations}/{cg_max}, cycles={cycles}, "
+                f"true_relative_residual={self.last_helm_rel_residual:.6e}, "
+                f"mixed_tolerance_ratio={self.last_helm_tolerance_ratio:.6e}"
+            )
+        return x, int(iterations)
 
     def step(self, s, s_old, dt, dt_old, inner=3):
         """One fluid step with optional immersed forcing and prescribed motion.

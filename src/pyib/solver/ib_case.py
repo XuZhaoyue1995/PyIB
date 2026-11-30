@@ -53,8 +53,8 @@ from ib_patches import make_patches
 
 
 SCHEMA_VERSION = 1
-RESULT_SCHEMA_VERSION = 7
-CHECKPOINT_SCHEMA_VERSION = 5
+RESULT_SCHEMA_VERSION = 8
+CHECKPOINT_SCHEMA_VERSION = 6
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": SCHEMA_VERSION,
@@ -99,7 +99,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "solver": {"sparse": True, "operator": "factored", "cpu_sparse_backend": "scipy", "cpu_sparse_threads": 1,
                "cg_check_interval": 20, "cg_max_iterations": 1000, "fail_on_cg_nonconvergence": False,
-               "cg_reference_speed": "auto"},
+               "cg_reference_speed": "auto", "cg_precision": "float64"},
     "output": {
         "sample_every": 10,
         "checkpoint_every": 1000,
@@ -120,7 +120,7 @@ _ALLOWED_KEYS = {
     "ib": {"radius", "center", "marker_spacing", "force_mode", "implicit", "alpha", "k_matrix", "motion"},
     "k_matrix": {"enabled", "tolerance", "max_iterations", "xnorm_min", "patch_size", "k_solver"},
     "motion": {"kind", "axis", "amplitude", "frequency", "phase", "spin_ratio"},
-    "solver": {"sparse", "operator", "cpu_sparse_backend", "cpu_sparse_threads", "cg_check_interval", "cg_max_iterations", "fail_on_cg_nonconvergence", "cg_reference_speed"},
+    "solver": {"sparse", "operator", "cpu_sparse_backend", "cpu_sparse_threads", "cg_check_interval", "cg_max_iterations", "fail_on_cg_nonconvergence", "cg_reference_speed", "cg_precision"},
     "output": {"sample_every", "checkpoint_every", "field_every", "field_start_step", "save_field", "residual_state"},
 }
 
@@ -476,7 +476,10 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         # 'auto' (the default) is resolved here, so a stored configuration always holds the
         # number that was used.  A body oscillating in fluid at rest gets its peak speed as
         # the reference; with an inflow the stream itself sets |psi|^2 and the floor stays off.
-        quiescent = case_kind == "oscillating_sphere" and physics["inflow_speed"] == 0.0
+        # With the K-matrix correction it stays off as well: there the floor was measured over
+        # 40 steps only, so it is left to an explicit setting.
+        quiescent = (case_kind == "oscillating_sphere" and physics["inflow_speed"] == 0.0
+                     and not k_matrix["enabled"])
         config["solver"]["cg_reference_speed"] = (
             2.0 * np.pi * motion["frequency"] * motion["amplitude"] if quiescent else 0.0
         )
@@ -501,6 +504,17 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
                          device=device, precision=precision, sparse=config["solver"]["sparse"])
     except ValueError as exc:
         raise CaseConfigError(str(exc)) from exc
+    if config["solver"]["cg_precision"] not in ("float64", "mixed"):
+        raise CaseConfigError("solver.cg_precision must be 'float64' or 'mixed'")
+    if config["solver"]["cg_precision"] == "mixed":
+        # float32 CG inside float64 refinement: needs the sparse operator in float64 and the
+        # explicit force update (the constrained solve has its own projected CG).
+        if precision != "float64" or not config["solver"]["sparse"]:
+            raise CaseConfigError("solver.cg_precision='mixed' requires runtime.precision='float64' and solver.sparse=true")
+        if config["solver"]["cpu_sparse_backend"] == "openmp":
+            raise CaseConfigError("solver.cg_precision='mixed' is not available with the openmp CPU backend")
+        if k_matrix["enabled"]:
+            raise CaseConfigError("solver.cg_precision='mixed' is not available with ib.k_matrix.enabled")
 
     if mesh_kind in {"sphere_wake", "sphere_concentric"}:
         if not np.allclose(centre, 0.0) or not np.isclose(ib["radius"], 0.25):
@@ -795,7 +809,8 @@ def build_runtime(config: dict[str, Any]) -> CaseRuntime:
     if config["solver"]["sparse"]:
         driver.enable_sparse(dt, cpu_backend=config["solver"]["cpu_sparse_backend"],
                              cpu_threads=config["solver"]["cpu_sparse_threads"],
-                             operator=config["solver"]["operator"])
+                             operator=config["solver"]["operator"],
+                             cg_precision=config["solver"]["cg_precision"])
 
     marker_spacing = float(ib_cfg["marker_spacing"])
     marker_count = max(12, int(round(4.0 * np.pi * radius**2 / marker_spacing**2)))

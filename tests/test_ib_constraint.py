@@ -288,6 +288,9 @@ class StoppingFloorTests(unittest.TestCase):
         self.assertEqual(C.validate_config(C.validate_config(moving))["solver"]["cg_reference_speed"], resolved)
         moving["solver"]["cg_reference_speed"] = "auto"
         self.assertEqual(C.validate_config(moving)["solver"]["cg_reference_speed"], resolved)
+        constrained = case("osc", k_matrix=True)         # K-matrix correction: left to an explicit setting
+        constrained["physics"]["inflow_speed"] = 0.0
+        self.assertEqual(C.validate_config(constrained)["solver"]["cg_reference_speed"], 0.0)
         moving["solver"]["cg_reference_speed"] = 0.0     # an explicit zero switches the floor off
         self.assertEqual(C.validate_config(moving)["solver"]["cg_reference_speed"], 0.0)
         runtime = C.build_runtime(C.validate_config(moving))

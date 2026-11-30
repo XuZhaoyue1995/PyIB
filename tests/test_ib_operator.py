@@ -236,5 +236,101 @@ class OperatorTests(unittest.TestCase):
             C.validate_config(bad)
 
 
+@unittest.skipIf(GPU or FP32, "CPU float64 unit tests")
+class MixedPrecisionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = C.build_runtime(C.validate_config(small_case(cg_precision="mixed", cg_check_interval=1)))
+        cls.driver, cls.core = cls.runtime.driver, cls.runtime.core
+
+    def test_option_and_its_restrictions(self):
+        self.assertEqual(C.validate_config({})["solver"]["cg_precision"], "float64")
+        self.assertEqual(C.validate_config(small_case(cg_precision="mixed"))["solver"]["cg_precision"], "mixed")
+        with self.assertRaisesRegex(C.CaseConfigError, "cg_precision"):
+            C.validate_config(small_case(cg_precision="float32"))
+        with self.assertRaisesRegex(C.CaseConfigError, "openmp"):
+            C.validate_config(small_case(cg_precision="mixed", cpu_sparse_backend="openmp", cpu_sparse_threads=2))
+        with self.assertRaisesRegex(C.CaseConfigError, "k_matrix"):
+            config = small_case(cg_precision="mixed")
+            config["ib"]["force_mode"] = "accumulated_explicit"
+            config["ib"]["k_matrix"] = {"enabled": True}
+            C.validate_config(config)
+        with self.assertRaisesRegex(C.CaseConfigError, "float64"):
+            config = small_case(cg_precision="mixed")
+            config["runtime"] = {"device": "cpu", "precision": "float32"}
+            C.validate_config(config)
+        with self.assertRaises(ValueError):
+            self.driver.enable_sparse(self.runtime.dt, operator="factored", cg_precision="single")
+        self.driver.enable_sparse(self.runtime.dt, operator="factored", cg_precision="mixed")
+
+    def test_single_precision_operator_shares_the_index_arrays(self):
+        double, single = self.driver.Asp, self.driver.Asp_single
+        self.assertEqual(self.driver.cg_precision, "mixed")
+        for a, b in zip(double.factors(), single.factors()):
+            self.assertEqual(b.dtype, np.float32)
+            self.assertEqual(a.dtype, np.float64)
+            self.assertTrue(np.shares_memory(a.indices, b.indices))
+            self.assertTrue(np.shares_memory(a.indptr, b.indptr))
+            np.testing.assert_array_equal(b.data, a.data.astype(np.float32))
+
+    def _problem(self, seed):
+        driver = self.driver
+        truth = np.random.default_rng(seed).standard_normal(self.core.nedge)
+        truth[driver.dir_mask] = 0.0
+        rhs = driver.helm_matvec(truth, self.runtime.dt)
+        return rhs, np.zeros(self.core.nedge)
+
+    def test_mixed_solve_meets_the_double_precision_stopping_test(self):
+        driver = self.driver
+        rhs, start = self._problem(7)
+        x, iterations = driver.helm_solve(rhs, start, self.runtime.dt)
+        self.assertTrue(driver.last_helm_converged)
+        self.assertLessEqual(driver.last_helm_tolerance_ratio, 1.0)
+        self.assertGreater(driver.last_helm_cycles, 1)                 # nine decades need more than one float32 cycle
+        self.assertEqual(iterations, driver.last_helm_m)
+        residual = rhs - driver.helm_matvec(x, self.runtime.dt)
+        self.assertLess(float(np.linalg.norm(residual) / np.linalg.norm(rhs)), 1e-7)
+        driver.cg_precision = "float64"
+        try:
+            reference, _ = driver.helm_solve(rhs, start, self.runtime.dt)
+        finally:
+            driver.cg_precision = "mixed"
+        image = driver.helm_matvec(x - reference, self.runtime.dt)     # compare through the operator: gauge-free
+        self.assertLess(float(np.linalg.norm(image) / np.linalg.norm(rhs)), 1e-7)
+
+    def test_cycles_that_stop_converging_in_single_precision_continue_in_double(self):
+        driver = self.driver
+        rhs, start = self._problem(8)
+
+        class Scaled:                                                   # a wrong single-precision operator: 3 A
+            def __init__(self, operator):
+                self.operator = operator
+
+            def __matmul__(self, vector):
+                return np.float32(3.0) * (self.operator @ vector)
+
+        original = driver.Asp_single
+        driver.Asp_single = Scaled(original)
+        driver.__dict__.pop("mixed_double_cycles", None)
+        try:
+            x, _ = driver.helm_solve(rhs, start, self.runtime.dt)
+        finally:
+            driver.Asp_single = original
+        self.assertTrue(driver.last_helm_converged)
+        self.assertGreaterEqual(driver.mixed_double_cycles, 1)
+        residual = rhs - driver.helm_matvec(x, self.runtime.dt)
+        self.assertLess(float(np.linalg.norm(residual) / np.linalg.norm(rhs)), 1e-7)
+
+    def test_mixed_run_follows_the_float64_run(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as temporary:
+            double = C.run_case(small_case(), Path(temporary) / "a", quiet=True)
+            mixed = C.run_case(small_case(cg_precision="mixed"), Path(temporary) / "b", quiet=True)
+        for a, b in zip(double.history, mixed.history):
+            self.assertLess(abs(a["body_force_x"] - b["body_force_x"]), 1e-6 * abs(a["body_force_x"]))
+            self.assertLessEqual(b["helmholtz_tolerance_ratio"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
