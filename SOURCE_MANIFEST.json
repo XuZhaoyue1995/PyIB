@@ -129,8 +129,8 @@
     {
       "source_relative_path": "solver/ib_constraint.py",
       "package_path": "src/pyib/solver/ib_constraint.py",
-      "sha256": "59e60e8726e8e2791df230c55b84ea0532b1d2c899743e94c6dab667b258c092",
-      "bytes": 22129,
+      "sha256": "7b34e4fc67f632605820bb79380d2d20b0b409bc43acfe69cfd64e8ec22c3919",
+      "bytes": 24570,
       "origin": "added_ibfast_methods_20261117",
       "change_note": "K-matrix force correction: port of IBFast src/ibf_pcg.f90 (ib_update='pcg'); off by default. 2026-12-01: K is factorised as a banded (block-tridiagonal) sparse matrix by default (k_solver banded; inverse and cholesky kept); the projection works on the columns of B only."
     },

@@ -93,6 +93,17 @@ class OperatorTests(unittest.TestCase):
             self.assertEqual(other.k_info["k_solver"], name)
             self.assertLess(np.linalg.norm(other.k_solve(rhs) - reference) / np.linalg.norm(reference), 1e-11)
             self.assertAlmostEqual(other.k_info["k_nonzeros"], self.km.k_info["k_nonzeros"])
+        # the two ways the banded factor is applied on CUDA, run here on the CPU
+        self.assertEqual(self.km.k_info["k_apply"], "blocks")
+        n3 = self.km.n3
+        for limit, merge, apply in ((8 * n3 * n3, False, "dense_inverse"), (0, True, "merged_blocks")):
+            other = KMatrixCorrection(drv, self.runtime.ib)
+            other.dense_inverse_limit_bytes = limit
+            other.merge_blocks = merge
+            other.rebuild(drv.ib_markers, drv.ib_ds)
+            self.assertEqual(other.k_info["k_solver"], "banded")
+            self.assertEqual(other.k_info["k_apply"], apply)
+            self.assertLess(np.linalg.norm(other.k_solve(rhs) - reference) / np.linalg.norm(reference), 1e-11)
         with self.assertRaises(ValueError):
             KMatrixCorrection(drv, self.runtime.ib, k_solver="lu")
 
@@ -123,9 +134,22 @@ class OperatorTests(unittest.TestCase):
         pivots = np.diag(np.linalg.cholesky(dense[np.ix_(asnumpy(factor._order), asnumpy(factor._order))]))
         self.assertAlmostEqual(factor.pivot_min, pivots.min(), places=10)
         self.assertAlmostEqual(factor.pivot_max, pivots.max(), places=10)
+        many = rng.standard_normal((n, 3))                              # several right-hand sides at once
+        expected = np.linalg.solve(dense, many)
+        np.testing.assert_allclose(asnumpy(factor.solve(xp.asarray(many))), expected, rtol=0,
+                                   atol=1e-11 * np.abs(expected).max())
+        stored = factor.stored_values
+        factor.merge()                                                  # one product per block and sweep
+        self.assertGreater(factor.stored_values, stored)
+        np.testing.assert_allclose(asnumpy(factor.solve(xp.asarray(rhs))), solution, rtol=0,
+                                   atol=1e-11 * np.abs(solution).max())
+        np.testing.assert_allclose(asnumpy(factor.solve(xp.asarray(many))), expected, rtol=0,
+                                   atol=1e-11 * np.abs(expected).max())
         one_block = BandedFactor(matrix)                                # default block size: one dense block
         self.assertEqual(one_block.blocks, 1)
         np.testing.assert_allclose(asnumpy(one_block.solve(xp.asarray(rhs))), solution, rtol=0,
+                                   atol=1e-11 * np.abs(solution).max())
+        np.testing.assert_allclose(asnumpy(one_block.merge().solve(xp.asarray(rhs))), solution, rtol=0,
                                    atol=1e-11 * np.abs(solution).max())
         indefinite = (matrix - 50.0 * sp.identity(n)).tocsr()
         with self.assertRaises(np.linalg.LinAlgError):

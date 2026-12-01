@@ -58,6 +58,11 @@ class BandedFactor:
     of the solver.  Work and storage grow with ``n * band^2`` and ``n * band`` instead of
     ``n^3`` and ``n^2``; a matrix that has no band structure gives one block, which is the
     dense factorisation.
+
+    :meth:`merge` joins the two products of a block into one (``[-L_ii^-1 C_i, L_ii^-1]`` applied
+    to the neighbouring block and the block itself, which are adjacent in the vector).  That
+    doubles the storage and is meant for CUDA, where the number of calls sets the time of a
+    solve.  ``solve`` accepts a vector or a matrix of right-hand sides.
     """
 
     minimum_block = 256
@@ -99,9 +104,34 @@ class BandedFactor:
         self._order = xp.asarray(order)
         self._inverse = [xp.asarray(m) for m in inverses]
         self._lower = [xp.asarray(m) for m in lowers]
+        self._forward = self._backward = None
+
+    def merge(self):
+        """Replace the two products per block and sweep by one."""
+        inverse, lower = self._inverse, self._lower
+        forward = []; backward = []
+        for i in range(self.blocks):
+            forward.append(inverse[i] if i == 0
+                           else xp.concatenate([-(inverse[i] @ lower[i - 1]), inverse[i]], axis=1))
+            transposed = xp.ascontiguousarray(inverse[i].T)
+            backward.append(transposed if i + 1 == self.blocks
+                            else xp.concatenate([transposed, -(transposed @ lower[i].T)], axis=1))
+        self._forward, self._backward = forward, backward
+        self._inverse = self._lower = None
+        self.stored_values = int(sum(m.size for m in forward) + sum(m.size for m in backward))
+        return self
 
     def solve(self, rhs):
         edges = self._edges
+        if self._forward is not None:
+            v = rhs[self._order]
+            for i in range(self.blocks):                               # L y = r, in place
+                v[edges[i]:edges[i + 1]] = self._forward[i] @ v[edges[max(i - 1, 0)]:edges[i + 1]]
+            for i in range(self.blocks - 1, -1, -1):                   # L^T x = y, in place
+                v[edges[i]:edges[i + 1]] = self._backward[i] @ v[edges[i]:edges[min(i + 2, self.blocks)]]
+            out = xp.empty_like(v)
+            out[self._order] = v
+            return out
         r = rhs[self._order]
         y = xp.empty_like(r)
         previous = None
@@ -145,6 +175,10 @@ class KMatrixCorrection:
         self.xnorm_min = float(xnorm_min)
         self.stagnation_window = int(stagnation_window)
         self.k_solver = k_solver
+        # "banded" on CUDA: a small K is turned into its explicit inverse on the device (one
+        # product per solve); a large one keeps the block factor with merged sweeps.
+        self.dense_inverse_limit_bytes = 128 * 1024 * 1024 if GPU else 0
+        self.merge_blocks = bool(GPU)
         if not self.tolerance > 0.0 or not self.tolerance_absolute >= 0.0:
             raise ValueError("constraint tolerances must be positive")
         if self.max_iterations <= 0 or self.stagnation_window <= 0:
@@ -258,10 +292,16 @@ class KMatrixCorrection:
         extra = {}
         try:
             if solver == "banded":
-                self._k_banded = BandedFactor(k_sparse)
-                pivot_min, pivot_max = self._k_banded.pivot_min, self._k_banded.pivot_max
-                extra = {"k_bandwidth": self._k_banded.band, "k_blocks": self._k_banded.blocks,
-                         "k_factor_values": self._k_banded.stored_values}
+                banded = BandedFactor(k_sparse)
+                pivot_min, pivot_max = banded.pivot_min, banded.pivot_max
+                extra = {"k_bandwidth": banded.band, "k_blocks": banded.blocks}
+                if 8 * self.n3 * self.n3 <= self.dense_inverse_limit_bytes:
+                    self._k_inverse = banded.solve(xp.identity(self.n3))
+                    extra.update(k_apply="dense_inverse", k_factor_values=self.n3 * self.n3)
+                else:
+                    self._k_banded = banded.merge() if self.merge_blocks else banded
+                    extra.update(k_apply="merged_blocks" if self.merge_blocks else "blocks",
+                                 k_factor_values=banded.stored_values)
             else:
                 factor = sla.cholesky(k_sparse.toarray(), lower=True, check_finite=True)
                 pivots = np.diag(factor)

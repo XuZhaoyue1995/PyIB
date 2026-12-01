@@ -110,9 +110,37 @@ ten times):
 | Stored factor | 2.8 MiB (dense inverse 2.8 MiB) | 25 MiB (44 MiB) | 167 MiB (711 MiB) |
 
 The gain grows with the size: nothing at D8, where the band is more than half
-the matrix; at D32 the rebuild is 12 times faster.  Whole runs on the busy
+the matrix; at D32 the rebuild is 12 times faster.  Whole CPU runs on the busy
 machine did not resolve the difference at D8 and D16 (their times varied by
-more than the saving).  Not measured on CUDA yet.
+more than the saving).
+
+On CUDA the time of a solve is set by the number of device calls, not by the
+arithmetic: the block sweeps as written for the CPU took 0.97 ms per solve at
+D16 against 0.13 ms for one product with a dense inverse.  The banded factor is
+therefore applied in one of two ways on CUDA.  While the inverse fits 128 MiB
+(up to 4,096 constraints) it is formed on the device by solving for the
+identity with the block factor and used as before
+(`metadata.json`: `k_apply = "dense_inverse"`).  Above that the block factor is
+kept and the two products of a block are merged into one
+(`"merged_blocks"`; twice the storage of the CPU form).
+
+CUDA, RTX 2080, D16 (2,412 constraints), 2026-12-01, another program holding
+3.6 GB of the card:
+
+| | Dense inverse (`0.2.0`) | Banded, default | Banded, merged blocks forced |
+|---|---:|---:|---:|
+| Rebuild of `K`, timed alone | 0.48 s | 0.25–0.27 s | 0.17 s |
+| One projection, timed alone | 0.47 ms | 0.48 ms | 1.02 ms |
+| First 40 steps of the benchmark, stepping time | 69.0 s | 58.9 s | — |
+| of which rebuilding `K` | 21.3 s | 10.2 s | — |
+| Same with `cg_reference_speed = 0.02` | 34.9 s | 25.4 s | — |
+| of which rebuilding `K` | 20.9 s | 10.8 s | — |
+
+Over the 40 steps the body force of the banded run stays within 5.2e-10 of the
+dense run without the floor (24,115 against 23,900 CG iterations) and within
+5.7e-12 with it (same iteration count in every step).  The merged-block form
+was timed at D16 only, where it is not selected by default; **no case large
+enough to select it was run on CUDA** (D32 has 9,651 constraints).
 
 The projection of every CG iteration applies `B`, the solve with `K` and `B^T`.
 `B` has entries on the edges near the body only (48,078 of 3,637,824 edges at
