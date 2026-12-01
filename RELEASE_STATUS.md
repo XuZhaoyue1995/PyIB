@@ -1,4 +1,4 @@
-# PyIB 0.2.0
+# PyIB 0.3.0
 
 PyIB is a Python immersed-boundary solver with CPU and CUDA backends.
 Repository: <https://github.com/XuZhaoyue1995/PyIB>.
@@ -23,6 +23,28 @@ joint grid/time refinement and source identities are documented in
 [VALIDATION.md](docs/VALIDATION.md). The
 [validation summary](checks/pressure-validation-20260925.json) and
 [evidence archive](checks/pressure-validation-20260925.zip) accompany the release.
+
+## Changes in 0.3.0 — 2026-12-01
+
+Version `0.3.0` (tag `v0.3.0`) shortens the runs and does not change the
+method: the floor of the CG stopping test is set automatically for a sphere
+oscillating in fluid at rest, boolean-mask indexing was replaced by index
+lists, a mixed-precision Helmholtz solve is available as an option, and `K` of
+the K-matrix correction is factorised as a banded matrix.  Two defaults
+changed with it (`solver.cg_reference_speed = "auto"`,
+`ib.k_matrix.k_solver = "auto"` selecting `"banded"`); how to restore the
+runs of `0.2.0` is in [CHANGELOG.md](CHANGELOG.md).
+
+The D16 and D32 benchmark cases were run over six periods with the solver
+source of `0.3.0` (one 8 GB workstation GPU) with the default settings and
+with mixed precision.  The default runs give 5.2690% for the D32 body-force
+error and 2.5299% for the D32 corrected pressure error, the figures of the
+`0.2.0` run with the floor; the archived figures without the floor are
+5.2690% and 2.5300%.  **D40 was not run with `0.3.0`**; its figures above are
+those of `0.1.0rc2`, reproduced by `0.2.0`.  The K-matrix changes were checked
+against the dense method on the CPU at D8 and D16 and on CUDA at D16; the form
+used on CUDA above 4,096 constraints was not run at that size on CUDA
+([record](checks/speed-20261201.json)).
 
 ## Changes in 0.2.0 — 2026-11-22
 
@@ -58,6 +80,6 @@ release do not contain it. Software attribution is recorded in `AUTHORS.md`
 and `CITATION.cff`.
 
 The source tree is licensed under the BSD 3-Clause License ([LICENSE](LICENSE))
-since 2026-11-17; `0.2.0` is the first release under it. The `0.1.0rc2` release
+since 2026-11-17; `0.2.0` was the first release under it. The `0.1.0rc2` release
 was published before the license was chosen and carried none. The license
 covers the software only; the manuscript in `paper/` is excluded ([note](paper/README.md)).

@@ -13,11 +13,18 @@ L₂ 误差为 **2.2224%**。核验包括解析解对照、周期收敛、网格
 
 **软件唯一作者：Zhaoyue Xu。** 见 [作者信息](AUTHORS.md) 和
 [软件引用信息](CITATION.cff)。Python 分发包和导入名为 `pyib`；
-当前发布版本为 `0.2.0`。
+当前发布版本为 `0.3.0`。
 
 PyIB 以 [BSD 3-Clause 许可证](LICENSE) 发布。`paper/` 中保留的论文稿不在该许可证
 范围内（[说明](paper/README.md)）。在发表的工作中使用 PyIB 时，请按
 [CITATION.cff](CITATION.cff) 引用。另见 [发布状态](RELEASE_STATUS.md)。
+
+**`0.3.0`（2026-12-01）的新增内容：** 缩短计算时间。球在静止流体中振荡时，CG
+停机判据的下限现在自动设置；去掉了算术之外的开销；新增可选的混合精度 Helmholtz
+求解；K 矩阵修正力的矩阵改为按带状矩阵分解。默认设置下，D32 六周期基准算例在
+8 GB 工作站显卡上用时 12,112 秒，`0.2.0` 为 43,698 秒（两次运行相隔数天），打开
+混合精度为 6,908 秒；误差数字的变化不超过 1.3e-4 个百分点。本版本重跑了 D16 和
+D32，没有重跑 D40。详见 [变更记录](CHANGELOG.md)。
 
 **`0.2.0`（2026-11-22）相对 `0.1.0rc2` 的新增内容：** Helmholtz 算子提速
 （D16 基准算例实测 CUDA 2.2 倍、CPU 3.6 倍）；从 IBFast 移植了可选的 K 矩阵
@@ -78,13 +85,15 @@ pyib-run examples/cpu_fixed_sphere_smoke.json --outdir runs/fixed-threads --cpu-
 `threads` 后端把 SciPy 自己的 CSR 内核按行块放到线程池上执行，不需要扩展，
 任何平台可用，结果与 SciPy 逐位相同。
 
-## 0.2.0 新增的求解器选项
+## 0.2.0 和 0.3.0 新增的求解器选项
 
 | 选项 | 默认 | 作用 |
 |---|---|---|
 | `solver.operator`（`--operator`） | `"factored"` | Helmholtz 算子写成三个稀疏因子（每条边约 23 个非零，原来 120 个）：同一个算子，只差舍入，内存约五分之一。`"assembled"` 在 CPU 上与以前的结果逐位相同。 |
-| `solver.cg_reference_speed`（`--cg-reference-speed`） | `0`（关） | 物体在静止流体中运动时，给 CG 停机判据加一个与参考系无关的下限；迭代数减少（基准算例整体快 1.7–2.9 倍）；六周期内基准算例受力的变化为其最大值的 6e-7（D16）至 7e-6（D40）。 |
+| `solver.cg_reference_speed`（`--cg-reference-speed`） | `"auto"`（`0.2.0` 为 `0`） | 物体在静止流体中运动时，给 CG 停机判据加一个与参考系无关的下限；迭代数减少（基准算例整体快 1.7–2.9 倍）；六周期内基准算例受力的变化为其最大值的 6e-7（D16）至 7e-6（D40）。`"auto"` 对静止流体中的振荡球（不开 K 矩阵修正力）取物体的峰值速度，其他算例一律关闭；填数值则指定速度，填 `0` 关闭。 |
+| `solver.cg_precision`（`--cg-precision`） | `"float64"` | `"mixed"`：CG 迭代用 float32，外层用 float64 修正，停机判据按 float64 计算。CUDA 上 D32 基准算例快 1.75 倍，D16 无增益；受力变化 4.5e-7（D16）、3.8e-6（D32）。显存占用更多。不能与 `openmp` 后端或 K 矩阵修正力同用。 |
 | `ib.k_matrix.enabled`（`--k-matrix on`） | `false` | 每个内迭代把动量方程和无滑移条件联立求解（IBFast `ib_update='pcg'`）。 |
+| `ib.k_matrix.k_solver` | `"auto"` | 修正力矩阵的分解方式：`"banded"`（带状分解，`0.3.0` 起 `"auto"` 选它），或 `0.2.0` 的稠密方式 `"inverse"` / `"cholesky"`。 |
 | `output.residual_state` | `"auto"` | 流场快照保存哪个动量残差：末次内迭代的（显式更新）或时间步结束时的（K 矩阵）。 |
 
 实测耗时及与旧结果的对比见 [性能说明](docs/PERFORMANCE.md)；K 矩阵修正力见

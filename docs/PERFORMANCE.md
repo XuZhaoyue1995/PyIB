@@ -118,14 +118,19 @@ the per-step times in `history.csv`.
 
 The runs are recorded in `checks/validation-reruns-20261122.json`.
 
-## After 0.2.0: where a step with the floor spends its time, and two overheads removed
+## 0.3.0: where a step with the floor spends its time, and what was changed
 
-Measured on 2026-11-30 on the same workstation (RTX 2080, CuPy 13.6, float64,
-factored operator, `cg_reference_speed = 0.02`), single runs of the first 60
-steps at D16 and 40 steps at D32 of the benchmark; another program held 3.3 GB
-of the card.  The parts of a step were timed with a device synchronisation
-before and after each part; the times per step are from runs without that
-instrumentation.  Not released: these changes are on top of `0.2.0`.
+Measured on 2026-11-30 and 2026-12-01 on the same workstation (RTX 2080, CuPy
+13.6, float64, factored operator, `cg_reference_speed = 0.02`, which is what
+the default `"auto"` resolves to on the benchmark).  Another program held
+about 3 GB of the card and the machine was in other use.  A speed-up is quoted
+only where the two runs were made one after the other in the same way.
+
+### Index lists
+
+Single runs of the first 60 steps at D16 and 40 steps at D32 of the benchmark.
+The parts of a step were timed with a device synchronisation before and after
+each part; the times per step are from runs without that instrumentation.
 
 With the floor the CG no longer dominates as it did: in `0.2.0` a third of a
 D16 step and a fifth of a D32 step were spent outside it, and inside it one
@@ -147,7 +152,7 @@ The position lists are now built once and the component sums are written out
 on CUDA (NumPy keeps its own reduction).  The same elements are combined in the
 same order as before.
 
-| | D16 `0.2.0` | D16 now | D32 `0.2.0` | D32 now |
+| | D16 `0.2.0` | D16 `0.3.0` | D32 `0.2.0` | D32 `0.3.0` |
 |---|---:|---:|---:|---:|
 | Time per step | 0.713 s | 0.359 s | 4.88 s | 3.47 s |
 | Speed-up | | 1.99 | | 1.41 |
@@ -159,29 +164,93 @@ same order as before.
 | Share: velocity from the stream function | 9.2% | 9.8% | 3.3% | 2.4% |
 | Share: immersed boundary and the rest | 3.0% | 4.6% | 0.9% | 1.0% |
 
-The whole six-period D16 run with the floor took 565 s of stepping instead of
-1,254 s (0.336 s instead of 0.700 s per step in the median, 2.08 times; the
-earlier run has a slow stretch, so its total overstates the gain).
-
 Results: on the CPU five cases give bit-identical `history.csv` columns and
 final fields with the old and the new source (the three bundled examples named
 below, the bundled K-matrix example and 20 steps of the D8 oscillating sphere
-with the floor).  On CUDA, where two runs of the same code already differ in
-the last digits, the body force of the new source stays within 5.8e-15 (D16,
-60 steps) and 3.0e-15 (D32, 40 steps) of the old one, and over the whole D16
-run within 1.0e-14 with the same CG iteration counts at all 339 sampled steps;
-the error figures of that run are unchanged (11.6866%, 3.5912%, two-sided
-3.6675%).  The lists cost three integers per face of device memory.
+with the floor).  CPU runs are compared under the same BLAS thread setting; a
+different number of threads changes the last digits of the dot products.  On
+CUDA, where two runs of the same code already differ in the last digits, the
+body force of the new source stays within 5.8e-15 (D16, 60 steps) and 3.0e-15
+(D32, 40 steps) of the old one.  The lists cost three integers per face of
+device memory.
 
 What one CG iteration consists of after the change, D32, each piece timed in
 isolation: the three factor products 4.7 ms, two dot products 0.7 ms, the two
-fused vector updates 1.0 ms.  Measured for a later step and **not implemented**: with the
-operator and the vectors in float32 the same iteration takes 4.0 ms instead of
-6.9 ms at D32 (1.7 times) and is not faster at D16; on the CPU at D16 the three
-factor products take 28.6 ms with SciPy and 11.9 ms with the `threads` backend
-on 8 threads, while the NumPy vector updates take 7.9 ms on one thread.
+fused vector updates 1.0 ms.
 
-The measurements are recorded in `checks/index-lists-20261130.json`.
+### Whole runs
+
+Six periods of the benchmark on CUDA, sums of the per-step times in
+`history.csv`.  The runs of `0.3.0` were made on 2026-11-30 one after the
+other with the solver source of commit `9a37986`; the runs of `0.2.0` are
+those of the table of the previous section, made between 2026-11-17 and
+2026-11-22.  All were started by the same launching script, which caps CuPy's
+memory pool.
+
+| | D16 (1,680 steps) | D32 (3,360 steps) |
+|---|---:|---:|
+| `0.2.0`, default (no floor) | 2,135 s | 43,698 s |
+| `0.2.0`, `cg_reference_speed = 0.02` | 1,254 s (median 0.700 s per step) | 13,502 s (4.04 s) |
+| `0.3.0`, floor switched off (`cg_reference_speed = 0`) | 1,946 s | not run |
+| `0.3.0`, default (automatic floor) | 735 s (0.428 s) | 12,112 s (3.64 s) |
+| `0.3.0`, default with `cg_precision = "mixed"` | 736 s (0.433 s) | 6,908 s (2.05 s) |
+
+- Default against default, a D16 run takes 2.9 times less time and a D32 run
+  3.6 times less.  Most of that is the floor becoming the default; the runs
+  of the two versions were made days apart under different loads, so these two
+  ratios are approximate.
+- Rows of `0.3.0` can be compared with each other: mixed precision is 1.75
+  times faster at D32 and gives nothing at D16.
+- The first six-period D16 run with the index lists took 565 s.  It was started
+  without the launching script and is therefore not comparable with the
+  1,254 s of `0.2.0`; an earlier state of this document compared the two.
+- At D32 the whole run gained less against `0.2.0` (13,502 s to 12,112 s) than
+  the 40-step runs above (4.88 s to 3.47 s per step).  The two whole runs were
+  made nine days apart; on 2026-11-30 another program held 3 GB of the card.
+- D40 was not run with `0.3.0`.
+
+### Mixed precision (optional)
+
+`solver.cg_precision = "mixed"` runs the CG iterations in float32 on float32
+copies of the three operator factors inside a float64 refinement loop.  Each
+cycle starts from the float64 residual, runs float32 CG until that residual is
+reduced by 1e-4 or the remaining float64 tolerance is reached, and adds the
+correction in float64.  The stopping test of the solve is the float64 one,
+evaluated on the float64 residual after every cycle.  A cycle that does not
+halve the residual is followed by float64 cycles.
+
+| | D16 | D32 |
+|---|---:|---:|
+| Time per step, float64 → mixed, first steps (60 at D16, 40 at D32) | 0.364 s → 0.342 s | 3.469 s → 2.218 s |
+| Six periods, stepping time | 735 s → 736 s | 12,112 s → 6,908 s |
+| CG iterations of the largest inner solve, sum over the sampled steps | 47,240 → 52,380 | 183,900 → 198,000 |
+| Body force against the float64 run (largest difference / largest force) | 4.5e-7 | 3.8e-6 |
+| Body-force harmonic-vector error, change in percentage points | −1.1e-5 | −1.5e-5 |
+| Corrected surface-pressure error, change in percentage points | +6.2e-6 | +5.3e-5 |
+
+- It needs more device memory than float64, not less: the float32 values of
+  the factors are kept next to the float64 ones (4 bytes per non-zero; the
+  index arrays are shared).
+- It was measured with the floor.  In a trial without the floor at D16 it was
+  slower than float64 (1.57 s against 1.30 s per step): the float32 cycles
+  cannot reach the tighter tolerance and float64 cycles follow.
+- CPU, D16, first four steps, single runs: 7.72 s to 5.80 s per step on one
+  thread and 6.20 s to 4.28 s with the `threads` backend on 8 threads; body
+  force within 5.1e-7.  No whole run was made on the CPU.
+- Not available with the `openmp` backend, with the K-matrix correction or with
+  `runtime.precision = "float32"`; off by default.
+
+### K-matrix correction
+
+`K` is factorised as a banded sparse matrix instead of a dense one; the
+measurements are in [K_MATRIX.md](K_MATRIX.md).  In short: rebuilding `K` at
+D32 on the CPU takes 0.83 s instead of 10.2 s; on CUDA at D16 the first 40
+steps with the correction take 58.9 s instead of 69.0 s, and 25.4 s instead of
+34.9 s with the floor.  The automatic floor does not apply to runs with the
+correction; `solver.cg_reference_speed` can be set for them as before.
+
+The measurements are recorded in `checks/index-lists-20261130.json` and
+`checks/speed-20261201.json`.
 
 ## Results unchanged?
 
@@ -202,12 +271,29 @@ The comparisons are recorded in `checks/upgrade-20261117.json`.
 ## What was not done
 
 - No better preconditioner: the CG still uses the diagonal one and needs several
-  hundred to a few thousand iterations per solve on these meshes.
+  hundred to a few thousand iterations per solve on these meshes.  A trial of
+  general-purpose preconditioners on the CPU (first inner solve of step 3,
+  relative residual 1e-6) did not pay:
+
+  | Preconditioner | D8: iterations / solve time | D16: iterations / solve time |
+  |---|---:|---:|
+  | Diagonal (PyIB) | 128 / 1.6 s | 195 / 19 s |
+  | Symmetric Gauss-Seidel | 58 / 14 s | 86 / 153 s |
+  | Smoothed-aggregation multigrid (`pyamg`, V-cycle) | 41 / 4.3 s | 60 / 53 s |
+  | Ruge-Stueben multigrid (`pyamg`, V-cycle) | 40 / 4.7 s | 58 / 53 s |
+
+  Incomplete LU without fill failed on the singular operator.  A method that
+  uses the curl structure of the operator was not tried.
 - The remaining CUDA cost at D32 is memory traffic of the factor products and
   vector updates on an 8 GB consumer card; no structured (matrix-free) kernel
-  was written.
-- `K` of the K-matrix correction is assembled, factorised and inverted on the
-  host every step for a moving body (0.64 s per step at D16 with 2,412
-  constraints).
+  was written.  The dot products of an iteration were not fused with the vector
+  updates (0.7 ms of 6.4 ms at D32).
+- Threading the NumPy vector updates of the CG on the CPU was tried and
+  reverted: no gain was measured; they are bound by memory bandwidth.
+- One device only: there is no multi-GPU or distributed-memory path.
+- `K` of the K-matrix correction is still assembled and factorised on the host
+  every step for a moving body; with the banded factorisation that takes 0.16 s
+  at D16 and 0.83 s at D32 on the CPU.  The form used on CUDA above 4,096
+  constraints was not run at that size on CUDA.
 - The `openmp` backend (Linux only) was rebuilt and checked for bit-identical
-  results on WSL, not timed.
+  results on WSL on 2026-11-17, not timed, and not rebuilt for `0.3.0`.

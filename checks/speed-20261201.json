@@ -1,0 +1,450 @@
+{
+  "schema_version": 1,
+  "prepared_utc": "2026-12-01T14:32:51.586102+00:00",
+  "scope": "Measurements and checks of the changes of 0.3.0 after the index lists (recorded in index-lists-20261130.json): automatic floor of the CG stopping test, optional mixed-precision Helmholtz solve, banded factorisation of K of the K-matrix correction; six-period benchmark runs at D16 and D32 with the solver source of commit 9a37986.",
+  "machine": {
+    "cpu": "Intel i9-9900K (8 cores)",
+    "gpu": "NVIDIA RTX 2080 8 GB",
+    "os": "Windows 11",
+    "python": "3.12.5",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "cupy": "13.6.0",
+    "precision": "float64",
+    "note": "single runs on 2026-11-30 and 2026-12-01; the workstation was in other use and another program held 2.6 to 3.7 GB of the card"
+  },
+  "work_directory": "local work directory of the author (not distributed); run labels below are relative to it",
+  "six_period_runs_cuda": {
+    "source_commit": "9a37986",
+    "source_sha256_recorded_by_the_runs": {
+      "case_runner": "8928e22d8c64816a27893acc842add571d2985bd2866b7dc69cc39e91ce7b836",
+      "backend": "37324b86b9841f1cba0fd9b051f11c60e0c48ad11b50514c8be04a5f589667fa",
+      "core": "904c1bcd340923821bc0a041242c94cb855dd7c42a9f0fa1efc4fd38c8e741f5",
+      "driver": "f8d12705ebf95fa63ec97510327944e716ef507aea6844cd2ed28a4923e4bc50",
+      "immersed_boundary": "fcb2f71e838dac5f6dc607d3ada74406e9f738b4b1aba4d2e91c40653c905415",
+      "interior_load": "367ec59a0826150fff6b58efaee466cfb216865eb58400843f0a450430089b77",
+      "kinematics": "5e7fbf094f5b07d31254280a421892dd38c6b1a19c66fe019284ade064f469f9",
+      "sparse_operator": "74466120e1c23e59bf984f0b458e24900e0d1a2688ed29b052257853bec2006a",
+      "cpu_sparse": "34aac2983ef039a5ce2d7ceb3978af3ef477f591992ca63df47d7721d960f463",
+      "cpu_sparse_kernel": "d277e3cc40254388cf300dcaea6310cf0481f59b2875db5479527c9cf194a8a9",
+      "constraint": "89f4b762b1cedf370f1d832d82f676d1159f626d14e8b34e34d8df3301ebf7de",
+      "constraint_patches": "239631e89410ad46b5e87c6600f8b64b6f51b4825dfe03b69b935ce5f08c17ca",
+      "mesh_builder": "64d241f3a826b908151e54dad9de355698dbf31b3a3613e5fd5a36740f4e0f50",
+      "sphere_wake_mesh": "bdb4178df0c10c44a8bc73a06fc8b5dd6b381b5e06231dcb3a332b84a2401e87",
+      "sphere_quiescent_mesh": "3796cc8c4294141ab462f3af1f940dc970cf7da3554fb0c48530a711ceb627b3"
+    },
+    "launcher": "all five runs were started one after the other on 2026-11-30 by one queue script through a launcher that caps the CuPy memory pool (not part of PyIB), as the 0.2.0 runs they are compared with",
+    "runs": {
+      "D16_default": {
+        "force_harmonic_vector_error": 0.11686628657988334,
+        "corrected_pressure_L2_sphere_exterior": 0.03591155502768294,
+        "corrected_pressure_L2_two_sided": 0.036675182024716785,
+        "steps": 1680,
+        "stepping_seconds": 734.8,
+        "seconds_per_step_median_of_sample_intervals": 0.4283,
+        "cg_iterations_of_largest_inner_solve_sum_over_sampled_steps": 47240,
+        "cg_reference_speed_resolved": 0.02,
+        "cg_precision": "float64",
+        "pyib_validate": "VALID",
+        "against_0_2_0_run_with_floor_of_20261121": {
+          "common_sampled_steps": 339,
+          "body_force_x_max_abs_diff_over_max_abs": 1.4722415242661806e-14,
+          "force_fluid_x_max_abs_diff_over_max_abs": 3.031825787795511e-15,
+          "largest_inner_solve_cg_iterations_equal_at": 339,
+          "cg_iteration_sums": [
+            47240,
+            47240
+          ]
+        }
+      },
+      "D16_nofloor": {
+        "force_harmonic_vector_error": 0.11686618543094303,
+        "corrected_pressure_L2_sphere_exterior": 0.035911673621908155,
+        "corrected_pressure_L2_two_sided": 0.0366753100905927,
+        "steps": 1680,
+        "stepping_seconds": 1945.7,
+        "seconds_per_step_median_of_sample_intervals": 1.1432,
+        "cg_iterations_of_largest_inner_solve_sum_over_sampled_steps": 151360,
+        "cg_reference_speed_resolved": 0.0,
+        "cg_precision": "float64",
+        "pyib_validate": "VALID",
+        "against_0_2_0_run_without_floor_of_20261121": {
+          "common_sampled_steps": 339,
+          "body_force_x_max_abs_diff_over_max_abs": 1.6385944792359403e-11,
+          "force_fluid_x_max_abs_diff_over_max_abs": 3.165697395224873e-11,
+          "largest_inner_solve_cg_iterations_equal_at": 338,
+          "cg_iteration_sums": [
+            151360,
+            151300
+          ]
+        }
+      },
+      "D16_mixed": {
+        "force_harmonic_vector_error": 0.11686617806627392,
+        "corrected_pressure_L2_sphere_exterior": 0.03591161696124485,
+        "corrected_pressure_L2_two_sided": 0.03667525521853332,
+        "steps": 1680,
+        "stepping_seconds": 736.4,
+        "seconds_per_step_median_of_sample_intervals": 0.4329,
+        "cg_iterations_of_largest_inner_solve_sum_over_sampled_steps": 52380,
+        "cg_reference_speed_resolved": 0.02,
+        "cg_precision": "mixed",
+        "pyib_validate": "VALID",
+        "against_D16_default": {
+          "common_sampled_steps": 339,
+          "body_force_x_max_abs_diff_over_max_abs": 4.4776410290774254e-07,
+          "force_fluid_x_max_abs_diff_over_max_abs": 3.06307886704644e-07,
+          "largest_inner_solve_cg_iterations_equal_at": 82,
+          "cg_iteration_sums": [
+            52380,
+            47240
+          ]
+        }
+      },
+      "D32_default": {
+        "force_harmonic_vector_error": 0.052690299564261786,
+        "corrected_pressure_L2_sphere_exterior": 0.025299022230950305,
+        "corrected_pressure_L2_two_sided": 0.024162895460926728,
+        "steps": 3360,
+        "stepping_seconds": 12112.1,
+        "seconds_per_step_median_of_sample_intervals": 3.6384,
+        "cg_iterations_of_largest_inner_solve_sum_over_sampled_steps": 183900,
+        "cg_reference_speed_resolved": 0.02,
+        "cg_precision": "float64",
+        "pyib_validate": "VALID",
+        "against_0_2_0_run_with_floor_of_20261121": {
+          "common_sampled_steps": 675,
+          "body_force_x_max_abs_diff_over_max_abs": 1.1611776600942022e-11,
+          "force_fluid_x_max_abs_diff_over_max_abs": 1.4333231582113297e-11,
+          "largest_inner_solve_cg_iterations_equal_at": 675,
+          "cg_iteration_sums": [
+            183900,
+            183900
+          ]
+        }
+      },
+      "D32_mixed": {
+        "force_harmonic_vector_error": 0.052690151542906176,
+        "corrected_pressure_L2_sphere_exterior": 0.025299548241558438,
+        "corrected_pressure_L2_two_sided": 0.02416340669142656,
+        "steps": 3360,
+        "stepping_seconds": 6908.4,
+        "seconds_per_step_median_of_sample_intervals": 2.051,
+        "cg_iterations_of_largest_inner_solve_sum_over_sampled_steps": 198000,
+        "cg_reference_speed_resolved": 0.02,
+        "cg_precision": "mixed",
+        "pyib_validate": "VALID",
+        "against_D32_default": {
+          "common_sampled_steps": 675,
+          "body_force_x_max_abs_diff_over_max_abs": 3.766293281756502e-06,
+          "force_fluid_x_max_abs_diff_over_max_abs": 3.4114155170561476e-06,
+          "largest_inner_solve_cg_iterations_equal_at": 19,
+          "cg_iteration_sums": [
+            198000,
+            183900
+          ]
+        }
+      }
+    },
+    "d40": "not run with this source: a D40 run with the default settings was stopped by hand at step 1,510 of 4,200 on 2026-12-01 because it made the workstation unusable for other work; nothing from it is used"
+  },
+  "mixed_precision_short_runs": {
+    "cuda_d16_60_steps_seconds_per_step_float64_mixed": [
+      0.364,
+      0.342
+    ],
+    "cuda_d32_40_steps_seconds_per_step_float64_mixed": [
+      3.469,
+      2.218
+    ],
+    "cuda_d16_without_floor_prototype_seconds_per_step_float64_mixed": [
+      1.3,
+      1.57
+    ],
+    "cpu_d16_first_4_steps_seconds_per_step_float64_mixed": {
+      "scipy_1_thread": [
+        7.72,
+        5.8
+      ],
+      "threads_backend_8_threads": [
+        6.2,
+        4.28
+      ]
+    },
+    "cpu_d16_first_4_steps_body_force_max_relative_difference": 5.1e-07
+  },
+  "k_matrix_banded": {
+    "sparsity_of_K": {
+      "nonzeros_per_row": 147,
+      "fraction_of_dense_d16": 0.061,
+      "fraction_of_dense_d32": 0.015
+    },
+    "cpu_4_threads_each_operation_timed_alone": {
+      "d8_603_constraints": {
+        "half_bandwidth": 360,
+        "blocks": 1,
+        "rebuild_seconds_dense_inverse": 0.028,
+        "rebuild_seconds_banded": 0.025,
+        "projection_ms_dense_inverse": 0.35,
+        "projection_ms_banded": 0.36
+      },
+      "d16_2412_constraints": {
+        "half_bandwidth": 617,
+        "blocks": 3,
+        "rebuild_seconds_dense_inverse": 0.48,
+        "rebuild_seconds_banded": 0.16,
+        "projection_ms_dense_inverse": 4.05,
+        "projection_ms_banded": 4.34,
+        "helmholtz_product_ms": 13.5
+      },
+      "d32_9651_constraints": {
+        "half_bandwidth": 1148,
+        "blocks": 8,
+        "rebuild_seconds_dense_inverse": 10.2,
+        "rebuild_seconds_banded": 0.83,
+        "projection_ms_dense_inverse": 43.9,
+        "projection_ms_banded": 24.7,
+        "helmholtz_product_ms": [
+          109,
+          115
+        ],
+        "stored_factor_MiB_dense_inverse": 711,
+        "stored_factor_MiB_banded": 167,
+        "dense_rebuild_pieces_seconds_source_9a37986": {
+          "sparse_assembly_and_products": 0.25,
+          "to_dense_and_symmetrise": 1.7,
+          "cholesky": 2.33,
+          "dpotri": 5.38,
+          "symmetrise_inverse": 2.27
+        }
+      }
+    },
+    "cpu_runs_banded_against_dense": {
+      "d8_560_steps": {
+        "common_sampled_steps": 560,
+        "body_force_x_max_abs_diff_over_max_abs": 4.4215745784973325e-10,
+        "force_fluid_x_max_abs_diff_over_max_abs": 3.8295328900726217e-10,
+        "largest_inner_solve_cg_iterations_equal_at": 448,
+        "cg_iteration_sums": [
+          81845,
+          81766
+        ],
+        "k_matrix_new": {
+          "k_solver": "banded",
+          "constraints": 603,
+          "k_bandwidth": 360,
+          "k_blocks": 1,
+          "rebuilds": 560,
+          "rebuild_seconds": 15.556984900002135,
+          "solves": 2240,
+          "iterations": 127069,
+          "stagnations": 6,
+          "iteration_caps": 0
+        },
+        "k_matrix_old": {
+          "k_solver": "inverse",
+          "constraints": 603,
+          "rebuilds": 560,
+          "rebuild_seconds": 16.302957199994125,
+          "solves": 2240,
+          "iterations": 127040,
+          "stagnations": 7,
+          "iteration_caps": 0
+        }
+      },
+      "d16_20_steps": {
+        "common_sampled_steps": 20,
+        "body_force_x_max_abs_diff_over_max_abs": 1.6518173166415866e-10,
+        "force_fluid_x_max_abs_diff_over_max_abs": 1.2621404450579453e-10,
+        "largest_inner_solve_cg_iterations_equal_at": 4,
+        "cg_iteration_sums": [
+          8183,
+          8207
+        ],
+        "k_matrix_new": {
+          "k_solver": "banded",
+          "constraints": 2412,
+          "k_bandwidth": 606,
+          "k_blocks": 3,
+          "rebuilds": 20,
+          "rebuild_seconds": 2.9540763999921182,
+          "solves": 80,
+          "iterations": 14287,
+          "stagnations": 1,
+          "iteration_caps": 0
+        },
+        "k_matrix_old": {
+          "k_solver": "inverse",
+          "constraints": 2412,
+          "rebuilds": 20,
+          "rebuild_seconds": 10.430505100002847,
+          "solves": 80,
+          "iterations": 14389,
+          "stagnations": 2,
+          "iteration_caps": 0
+        }
+      },
+      "note": "the old runs use the source of commit 9a37986 (dense inverse), the new runs commit a965b2a; whole-run times on the busy machine varied by more than the saving (D8 new 15% slower, D16 new 22% faster) and are not used"
+    },
+    "cuda_d16_each_operation_timed_alone": {
+      "rebuild_seconds": {
+        "dense_inverse": 0.48,
+        "banded_default_dense_inverse_made_on_device": [
+          0.25,
+          0.27
+        ],
+        "banded_merged_blocks_forced": 0.17,
+        "banded_unmerged_blocks_forced": 0.16
+      },
+      "projection_ms": {
+        "dense_inverse": 0.47,
+        "banded_default": 0.48,
+        "banded_merged_blocks_forced": 1.02,
+        "banded_unmerged_blocks_forced": 1.39
+      },
+      "k_solve_ms": {
+        "dense_inverse": 0.13,
+        "banded_default": 0.13,
+        "banded_merged_blocks_forced": 0.61,
+        "banded_unmerged_blocks_forced": 0.97
+      }
+    },
+    "cuda_d16_first_40_steps": {
+      "without_floor": {
+        "stepping_seconds_old_new": [
+          69.0,
+          58.9
+        ],
+        "common_sampled_steps": 40,
+        "body_force_x_max_abs_diff_over_max_abs": 5.185364799442761e-10,
+        "force_fluid_x_max_abs_diff_over_max_abs": 4.3313099111434737e-10,
+        "largest_inner_solve_cg_iterations_equal_at": 18,
+        "cg_iteration_sums": [
+          14173,
+          14042
+        ],
+        "k_matrix_new": {
+          "k_solver": "banded",
+          "k_apply": "dense_inverse",
+          "constraints": 2412,
+          "k_bandwidth": 613,
+          "k_blocks": 3,
+          "rebuilds": 40,
+          "rebuild_seconds": 10.224422599994796,
+          "solves": 160,
+          "iterations": 24115,
+          "stagnations": 2,
+          "iteration_caps": 0
+        },
+        "k_matrix_old": {
+          "k_solver": "inverse",
+          "constraints": 2412,
+          "rebuilds": 40,
+          "rebuild_seconds": 21.254729200005386,
+          "solves": 160,
+          "iterations": 23900,
+          "stagnations": 2,
+          "iteration_caps": 0
+        }
+      },
+      "cg_reference_speed_0_02": {
+        "stepping_seconds_old_new": [
+          34.9,
+          25.4
+        ],
+        "common_sampled_steps": 40,
+        "body_force_x_max_abs_diff_over_max_abs": 5.711531717004615e-12,
+        "force_fluid_x_max_abs_diff_over_max_abs": 4.821710484112595e-12,
+        "largest_inner_solve_cg_iterations_equal_at": 40,
+        "cg_iteration_sums": [
+          4755,
+          4755
+        ],
+        "k_matrix_new": {
+          "k_solver": "banded",
+          "k_apply": "dense_inverse",
+          "constraints": 2412,
+          "k_bandwidth": 613,
+          "k_blocks": 3,
+          "rebuilds": 40,
+          "rebuild_seconds": 10.802239899994674,
+          "solves": 160,
+          "iterations": 4766,
+          "stagnations": 0,
+          "iteration_caps": 0
+        },
+        "k_matrix_old": {
+          "k_solver": "inverse",
+          "constraints": 2412,
+          "rebuilds": 40,
+          "rebuild_seconds": 20.899281800000608,
+          "solves": 160,
+          "iterations": 4766,
+          "stagnations": 0,
+          "iteration_caps": 0
+        }
+      },
+      "note": "old = source of commit 9a37986, new = commit 8794d45; four runs one after the other on 2026-12-01"
+    },
+    "not_run": "the merged-block form, selected on CUDA above 4,096 constraints, was timed at D16 only (forced); no case of that size was run on CUDA; no six-period run with the correction was repeated",
+    "tried_and_dropped": {
+      "lagged_inverse_as_preconditioner_d16": "CG on K of shifted markers preconditioned by the exact inverse of the unshifted K; iterations to relative residuals 1e-6 / 1e-9 / 1e-12: shift 0.004 cells 4 / 7 / 9, 0.02 cells 8 / 12 / 15, 0.05 cells 14 / 21 / 27, 0.1 cells 27 / 39 / 50, 0.18 cells 50 / 74 / 94; a shift of one cell reproduces K",
+      "superlu_d32": "fill 10 to 12 times the non-zeros of K, factorisation 1.7 to 5.6 s, solve 16 ms",
+      "lapack_banded_cholesky_d32": "factorisation 0.27 s, solve 10.6 ms on the host; not used because the solve has to run on the device"
+    }
+  },
+  "cpu_bit_for_bit": {
+    "without_k_matrix_9a37986_against_8794d45": [
+      "cpu_fixed_sphere_smoke",
+      "cpu_oscillating_sphere_smoke",
+      "cpu_fixed_sphere_re100_d8_gate"
+    ],
+    "k_matrix_example_k_solver_inverse_against_9a37986": "cpu_oscillating_sphere_d8_k_matrix: history columns and final fields identical",
+    "note": "runs compared under the same BLAS thread setting (4 threads)"
+  },
+  "preconditioner_trial_cpu": {
+    "problem": "first inner Helmholtz solve of step 3 of the benchmark, free edges only, relative residual 1e-6",
+    "d8_iterations_seconds": {
+      "diagonal": [
+        128,
+        1.6
+      ],
+      "symmetric_gauss_seidel": [
+        58,
+        14
+      ],
+      "pyamg_smoothed_aggregation": [
+        41,
+        4.3
+      ],
+      "pyamg_ruge_stueben": [
+        40,
+        4.7
+      ],
+      "incomplete_lu_no_fill": "failed (singular)"
+    },
+    "d16_iterations_seconds": {
+      "diagonal": [
+        195,
+        19
+      ],
+      "symmetric_gauss_seidel": [
+        86,
+        153
+      ],
+      "pyamg_smoothed_aggregation": [
+        60,
+        53
+      ],
+      "pyamg_ruge_stueben": [
+        58,
+        53
+      ]
+    }
+  },
+  "not_kept": [
+    "threaded vector updates of the CG on the CPU: no gain measured, reverted",
+    "fusing the dot products with the vector updates on CUDA: not implemented (0.7 ms of 6.4 ms per iteration at D32)"
+  ],
+  "unit_tests": "77 tests, OK (1 class skipped: OpenMP extension, Linux only), Windows, CPU float64"
+}

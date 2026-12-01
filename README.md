@@ -17,12 +17,22 @@ provenance. See the [complete validation record](docs/VALIDATION.md).
 
 **Sole software author: Zhaoyue Xu.** Software attribution is recorded in
 [AUTHORS.md](AUTHORS.md) and [CITATION.cff](CITATION.cff). The Python distribution
-and import namespace are `pyib`; the current release is `0.2.0`.
+and import namespace are `pyib`; the current release is `0.3.0`.
 
 PyIB is licensed under the [BSD 3-Clause License](LICENSE). The retained
 manuscript in `paper/` is not covered by that license
 ([note](paper/README.md)). If you use PyIB in published work, please cite it
 using [CITATION.cff](CITATION.cff). See also [release status](RELEASE_STATUS.md).
+
+**New in `0.3.0` (2026-12-01):** shorter runs.  The floor of the CG stopping
+test is now set automatically for a sphere oscillating in fluid at rest, the
+overhead around the arithmetic was removed, a mixed-precision Helmholtz solve
+is available as an option, and the matrix of the K-matrix correction is
+factorised as a banded matrix.  With the defaults the six-period D32 benchmark
+run takes 12,112 s instead of 43,698 s on an 8 GB workstation GPU (runs made
+days apart), and 6,908 s with mixed precision; the error figures change by at
+most 1.3e-4 percentage points.  D16 and D32 were rerun with this version, D40
+was not.  See the [changelog](CHANGELOG.md).
 
 **New in `0.2.0` (2026-11-22), since `0.1.0rc2`:** a faster
 Helmholtz operator (2.2 times on CUDA and 3.6 times on CPU on the D16 benchmark
@@ -93,13 +103,15 @@ The `threads` backend applies SciPy's CSR kernel to row blocks on a thread
 pool; it needs no extension, runs on any platform and reproduces the SciPy
 result bit for bit.
 
-## Solver options added in 0.2.0
+## Solver options added in 0.2.0 and 0.3.0
 
 | Option | Default | Effect |
 |---|---|---|
 | `solver.operator` (`--operator`) | `"factored"` | Helmholtz operator as three sparse factors (about 23 non-zeros per edge instead of 120): same operator up to round-off, a fifth of the memory. `"assembled"` reproduces earlier results bit for bit on CPU. |
-| `solver.cg_reference_speed` (`--cg-reference-speed`) | `0` (off) | Frame-independent floor of the CG stopping test for bodies moving through fluid at rest; fewer iterations (benchmark runs 1.7 to 2.9 times faster); over six periods the benchmark body force changes by 6e-7 (D16) to 7e-6 (D40) of its largest value. |
+| `solver.cg_reference_speed` (`--cg-reference-speed`) | `"auto"` (`0` in `0.2.0`) | Frame-independent floor of the CG stopping test for bodies moving through fluid at rest; fewer iterations (benchmark runs 1.7 to 2.9 times faster); over six periods the benchmark body force changes by 6e-7 (D16) to 7e-6 (D40) of its largest value. `"auto"` uses the peak body speed for an oscillating sphere in fluid at rest without the K-matrix correction and switches the floor off for every other case; a number sets the speed, `0` switches it off. |
+| `solver.cg_precision` (`--cg-precision`) | `"float64"` | `"mixed"`: CG iterations in float32 inside a float64 refinement loop, float64 stopping test. 1.75 times faster on the D32 benchmark on CUDA, no gain at D16; body force changes by 4.5e-7 (D16) and 3.8e-6 (D32). Needs more device memory. Not with the `openmp` backend or the K-matrix correction. |
 | `ib.k_matrix.enabled` (`--k-matrix on`) | `false` | Momentum and no-slip solved together in every inner iteration (IBFast `ib_update='pcg'`). |
+| `ib.k_matrix.k_solver` | `"auto"` | How the matrix of the correction is factorised: `"banded"` (selected by `"auto"` since `0.3.0`) or the dense `"inverse"` / `"cholesky"` of `0.2.0`. |
 | `output.residual_state` | `"auto"` | Which momentum residual a field snapshot keeps: of the last inner iteration (explicit update) or of the finished step (K-matrix). |
 
 Measured times and the comparison with the previous results are in

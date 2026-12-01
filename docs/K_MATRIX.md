@@ -157,7 +157,11 @@ frame: use `|psi|^2` of one step of the same case with the body at rest in a
 uniform stream.  It is `0` by default (no change of the test).  The simpler way
 to set it is `solver.cg_reference_speed = U`: PyIB then computes `|psi|^2` of a
 uniform stream of speed `U` on the mesh and uses it as the floor of both the
-explicit Helmholtz solve and the constrained solve.
+explicit Helmholtz solve and the constrained solve.  The default
+`cg_reference_speed = "auto"` of `0.3.0` leaves the floor off when the
+correction is on: with the correction the floor was measured over the first 40
+steps at D16 only (about half the time, body force changed by 3.0e-6), not over
+whole runs, so it is left to an explicit setting.
 
 The projected CG stops early when its residual has not improved for 100
 iterations (IBFast's stagnation guard).  Such solves are counted in

@@ -85,6 +85,53 @@ For the distinction between unsteady-Stokes and finite-Re oscillating-sphere
 references, see Mei (1994), [Flow due to an oscillating sphere and an expression
 for unsteady drag on the sphere at finite Reynolds number](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/flow-due-to-an-oscillating-sphere-and-an-expression-for-unsteady-drag-on-the-sphere-at-finite-reynolds-number/13386D6EC497ADA02ADDDD5A750B2609).
 
+## Checks of `0.3.0` (2026-11-30 and 2026-12-01)
+
+`0.3.0` changes two defaults: the floor of the CG stopping test is set
+automatically (`solver.cg_reference_speed = "auto"`, which is 0.02, the peak
+body speed, on this benchmark), and `K` of the K-matrix correction is
+factorised as a banded matrix.  It also adds an optional mixed-precision
+Helmholtz solve ([CHANGELOG.md](../CHANGELOG.md)).  The benchmark was run over
+six periods at D16 and D32 with the solver source of commit `9a37986` on the
+same workstation (RTX 2080, 8 GB, CuPy 13.6, float64, CUDA), single runs,
+evaluated with the definitions of the tables above.  The record is
+[checks/speed-20261201.json](../checks/speed-20261201.json).
+
+| Quantity | D16 default | D16 mixed | D16 floor off | D32 default | D32 mixed |
+|---|---:|---:|---:|---:|---:|
+| Runtime body-force harmonic-vector error | 11.6866% | 11.6866% | 11.6866% | 5.2690% | 5.2690% |
+| Corrected surface pressure, relative area/time L2 (sphere-exterior path) | 3.5912% | 3.5912% | 3.5912% | 2.5299% | 2.5300% |
+| Same with the two-sided path, outer side | 3.6675% | 3.6675% | 3.6675% | 2.4163% | 2.4163% |
+| Compared with | `0.2.0` with floor | D16 default | `0.2.0` without floor | `0.2.0` with floor | D32 default |
+| Body force (x) at the sampled steps, largest difference / largest force | 1.5e-14 | 4.5e-7 | 1.6e-11 | 1.2e-11 | 3.8e-6 |
+| CG iterations of the largest inner solve, sampled steps with the same count | 339 of 339 | — | 338 of 339 | 675 of 675 | — |
+| CG iterations, sum over the sampled steps | 47,240 | 52,380 | 151,360 | 183,900 | 198,000 |
+| Stepping time | 735 s | 736 s | 1,946 s | 12,112 s | 6,908 s |
+
+- The default runs reproduce the `0.2.0` runs with `cg_reference_speed = 0.02`
+  of the next section; the run with `cg_reference_speed = 0` reproduces the
+  `0.2.0` run without the floor.  Against the archived figures without the
+  floor the default changes the D32 corrected pressure error from 2.5300% to
+  2.5299%, as measured for `0.2.0`.
+- Mixed precision changes the body-force error by −1.1e-5 (D16) and −1.5e-5
+  (D32) percentage points and the corrected pressure error by +6.2e-6 and
+  +5.3e-5 points (2.529902% to 2.529955% at D32).
+- All five result directories pass `pyib-validate`.
+- **D40 was not run with `0.3.0`.**  A D40 run with the default settings was
+  stopped at step 1,510 of 4,200 because it made the workstation unusable for
+  other work; nothing from it is used here.  The D40 figures of this document
+  are those of `0.1.0rc2`, reproduced by `0.2.0` without the floor, and of the
+  `0.2.0` run with the floor.
+- The released source has two commits after `9a37986`.  They change the
+  K-matrix module and add one accepted value of `ib.k_matrix.k_solver` to the
+  case reader and the result validator.  On the CPU three bundled examples
+  without the correction are bit-identical with the two sources; this was not
+  repeated on CUDA.
+- K-matrix correction, banded against dense factorisation of `K`: body force
+  within 4.4e-10 over 560 steps at D8 (CPU), 1.7e-10 over 20 steps at D16
+  (CPU) and 5.2e-10 over 40 steps at D16 (CUDA).  The six-period D16 run with
+  the correction (last table of this document) was not repeated.
+
 ## Checks of the changes between `0.1.0rc2` and `0.2.0` (2026-11-17 to 2026-11-22)
 
 The results above were produced by the released `0.1.0rc2` code on a cluster
@@ -166,9 +213,10 @@ the corrected pressure errors change by at most 1.3e-4 percentage points.  The
 D40 two-sided entry (2.2248% → 2.2246%) is the same change of 1.3e-4 points
 crossing two rounding boundaries.  The change is ten times larger at D32 than
 at D16 and did not grow further from D32 to D40.  All three runs with the floor
-pass `pyib-validate`.  The floor stays off by default and the figures of this
-document are those without it.  Timing conditions and speed-ups are discussed
-in [PERFORMANCE.md](PERFORMANCE.md).
+pass `pyib-validate`.  In `0.2.0` the floor is off by default and the figures
+of this document are those without it; since `0.3.0` it is set automatically
+for this benchmark (section on `0.3.0` above).  Timing conditions and speed-ups are
+discussed in [PERFORMANCE.md](PERFORMANCE.md).
 
 ### Same discrete case in IBFast
 
