@@ -15,7 +15,10 @@ marker force changes by ``w_m lam_a / (dt ds_m^3)``.  ``B = P J interp_f2c curl`
 as a sparse matrix for the current marker positions and
 ``K = B G^-1 B^T`` (``G^-1`` = the diagonal Helmholtz preconditioner of the
 driver) is formed and factorised: once for a fixed body, every step for a moving
-one.  The system is solved by projected conjugate gradients with the exact
+one.  ``K`` is sparse (a constraint couples only to constraints whose kernels
+overlap), so by default it is reordered to a narrow band and factorised as a
+block-tridiagonal matrix (``k_solver = "banded"``) instead of as a dense one.
+The system is solved by projected conjugate gradients with the exact
 constraint preconditioner [G, B^T; B, 0] (Gould, Hribar & Nocedal 2001): a
 feasible start ``G^-1 B^T K^-1 d``, CG on the momentum equation inside the
 subspace ``B p = 0``, one final re-projection and the multiplier from the
@@ -36,8 +39,88 @@ import time
 import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
+from scipy.sparse.csgraph import reverse_cuthill_mckee
 
 from backend import xp, GPU, FP32, asnumpy
+
+K_SOLVERS = ("auto", "banded", "inverse", "cholesky")
+
+
+class BandedFactor:
+    """Cholesky factor of a sparse symmetric positive definite matrix in block-tridiagonal form.
+
+    The matrix is reordered by reverse Cuthill-McKee, which gathers its entries in a band, and
+    cut into consecutive blocks at least as wide as the band; it is then block tridiagonal:
+    diagonal blocks ``D_i`` and sub-diagonal blocks ``E_i``.  With ``L_ii`` the Cholesky factor
+    of ``D_i - C_i C_i^T`` and ``C_(i+1) = E_i L_ii^-T`` the factor ``L`` has the diagonal
+    blocks ``L_ii`` and the sub-diagonal blocks ``C_i``.  The inverses of the ``L_ii`` are
+    stored, so a solve is two sweeps of dense matrix-vector products and runs on the backend
+    of the solver.  Work and storage grow with ``n * band^2`` and ``n * band`` instead of
+    ``n^3`` and ``n^2``; a matrix that has no band structure gives one block, which is the
+    dense factorisation.
+    """
+
+    minimum_block = 256
+
+    def __init__(self, matrix):
+        n = int(matrix.shape[0])
+        order = np.asarray(reverse_cuthill_mckee(matrix, symmetric_mode=True), dtype=np.int64)
+        permuted = matrix[order][:, order].tocsr()
+        coo = permuted.tocoo()
+        band = int(np.max(np.abs(coo.row - coo.col))) if coo.nnz else 0
+        count = max(1, n // max(band, self.minimum_block))
+        edges = np.linspace(0, n, count + 1).astype(np.int64)        # every block is >= band wide
+        inverses = []; lowers = []; pivots = []
+        lower = None
+        for i in range(count):
+            a, b = int(edges[i]), int(edges[i + 1])
+            block = permuted[a:b, a:b].toarray()
+            if lower is not None:
+                block -= lower @ lower.T
+            factor = sla.cholesky(block, lower=True, check_finite=True)
+            pivots.append(np.diag(factor))
+            inverse, info = sla.lapack.dtrtri(factor, lower=1)
+            if info != 0:
+                raise sla.LinAlgError(f"inversion of a diagonal block failed (LAPACK dtrtri info {info})")
+            inverses.append(np.tril(inverse))
+            if i + 1 < count:
+                c = int(edges[i + 2])
+                coupling = permuted[b:c, a:b].toarray()                # E_i
+                lower = coupling @ inverses[-1].T                      # E_i L_ii^-T
+                lowers.append(lower)
+        pivots = np.concatenate(pivots)
+        self.n = n
+        self.band = band
+        self.blocks = count
+        self.pivot_min = float(pivots.min())
+        self.pivot_max = float(pivots.max())
+        self.stored_values = int(sum(m.size for m in inverses) + sum(m.size for m in lowers))
+        self._edges = [int(e) for e in edges]
+        self._order = xp.asarray(order)
+        self._inverse = [xp.asarray(m) for m in inverses]
+        self._lower = [xp.asarray(m) for m in lowers]
+
+    def solve(self, rhs):
+        edges = self._edges
+        r = rhs[self._order]
+        y = xp.empty_like(r)
+        previous = None
+        for i in range(self.blocks):                                   # L y = r
+            part = r[edges[i]:edges[i + 1]]
+            if previous is not None:
+                part = part - self._lower[i - 1] @ previous
+            previous = self._inverse[i] @ part
+            y[edges[i]:edges[i + 1]] = previous
+        previous = None
+        for i in range(self.blocks - 1, -1, -1):                       # L^T x = y, in place
+            part = y[edges[i]:edges[i + 1]]
+            if previous is not None:
+                part = part - self._lower[i].T @ previous
+            previous = self._inverse[i].T @ part
+            y[edges[i]:edges[i + 1]] = previous
+        out = xp.empty_like(y)
+        out[self._order] = y
+        return out
 
 
 class ConstraintError(RuntimeError):
@@ -49,12 +132,11 @@ class KMatrixCorrection:
 
     def __init__(self, driver, ib, *, patch_ids=None, patch_weights=None,
                  tolerance=1.0e-6, tolerance_absolute=1.0e-10, max_iterations=5000,
-                 xnorm_min=0.0, stagnation_window=100, k_solver="auto",
-                 inverse_limit_bytes=None):
+                 xnorm_min=0.0, stagnation_window=100, k_solver="auto"):
         if FP32:
             raise ConstraintError("the K-matrix correction requires float64")
-        if k_solver not in {"auto", "inverse", "cholesky"}:
-            raise ValueError("k_solver must be 'auto', 'inverse' or 'cholesky'")
+        if k_solver not in K_SOLVERS:
+            raise ValueError("k_solver must be 'auto', 'banded', 'inverse' or 'cholesky'")
         self.driver = driver
         self.ib = ib
         self.tolerance = float(tolerance)
@@ -63,10 +145,6 @@ class KMatrixCorrection:
         self.xnorm_min = float(xnorm_min)
         self.stagnation_window = int(stagnation_window)
         self.k_solver = k_solver
-        self.inverse_limit_bytes = (
-            (512 if GPU else 2048) * 1024 * 1024 if inverse_limit_bytes is None
-            else int(inverse_limit_bytes)
-        )
         if not self.tolerance > 0.0 or not self.tolerance_absolute >= 0.0:
             raise ValueError("constraint tolerances must be positive")
         if self.max_iterations <= 0 or self.stagnation_window <= 0:
@@ -172,35 +250,53 @@ class KMatrixCorrection:
         b_host.sum_duplicates(); b_host.sort_indices()
         bt_host = b_host.T.tocsr()
         bt_host.sort_indices()
-        k = (b_host.multiply(self._prec_host[None, :]).tocsr() @ bt_host).toarray()
-        k = 0.5 * (k + k.T)
+        k_sparse = (b_host.multiply(self._prec_host[None, :]).tocsr() @ bt_host).tocsr()
+        k_sparse = (0.5 * (k_sparse + k_sparse.T)).tocsr()
+        k_sparse.eliminate_zeros()
+        solver = "banded" if self.k_solver == "auto" else self.k_solver
+        self._k_inverse = self._k_factor = self._k_banded = None
+        extra = {}
         try:
-            factor = sla.cholesky(k, lower=True, check_finite=True)
+            if solver == "banded":
+                self._k_banded = BandedFactor(k_sparse)
+                pivot_min, pivot_max = self._k_banded.pivot_min, self._k_banded.pivot_max
+                extra = {"k_bandwidth": self._k_banded.band, "k_blocks": self._k_banded.blocks,
+                         "k_factor_values": self._k_banded.stored_values}
+            else:
+                factor = sla.cholesky(k_sparse.toarray(), lower=True, check_finite=True)
+                pivots = np.diag(factor)
+                pivot_min, pivot_max = float(pivots.min()), float(pivots.max())
         except (sla.LinAlgError, ValueError) as exc:
             raise ConstraintError(
                 "K = B G^-1 B^T is not positive definite (dependent constraints: markers "
                 "much closer than one cell, or patches without support)"
             ) from exc
-        pivots = np.diag(factor)
-        use_inverse = self.k_solver == "inverse" or (
-            self.k_solver == "auto" and 8 * self.n3 * self.n3 <= self.inverse_limit_bytes
-        )
-        if use_inverse:
+        if solver == "inverse":
             inverse, info = sla.lapack.dpotri(factor, lower=1)
             if info != 0:
                 raise ConstraintError(f"inversion of K failed (LAPACK dpotri info {info})")
             inverse = np.tril(inverse) + np.tril(inverse, -1).T
             self._k_inverse = xp.asarray(inverse)
-            self._k_factor = None
-        else:
-            self._k_inverse = None
+        elif solver == "cholesky":
             self._k_factor = factor
+        # B restricted to the edges it touches: the projection of every CG iteration works on
+        # these columns only instead of on whole edge vectors.
+        columns = np.unique(b_host.indices)
+        compact = sp.csr_matrix((b_host.data, np.searchsorted(columns, b_host.indices), b_host.indptr),
+                                shape=(self.n3, columns.size))
+        compact_t = compact.T.tocsr()
+        compact_t.sort_indices()
         if GPU:
             import cupyx.scipy.sparse as csp
             self.B = csp.csr_matrix(b_host)
             self.BT = csp.csr_matrix(bt_host)
+            self._b_compact = csp.csr_matrix(compact)
+            self._bt_compact = csp.csr_matrix(compact_t)
         else:
             self.B, self.BT = b_host, bt_host
+            self._b_compact, self._bt_compact = compact, compact_t
+        self._columns = xp.asarray(columns)
+        self._prec_columns = self.driver.prec[self._columns]
         self._markers = m_host.copy()
         self._ds = np.asarray(asnumpy(ds)).copy()
         self.rebuild_count += 1
@@ -208,15 +304,18 @@ class KMatrixCorrection:
         self.rebuild_seconds += elapsed
         self.k_info = {
             "markers": self.n_markers, "patches": self.n_patches, "constraints": self.n3,
-            "b_nonzeros": int(b_host.nnz), "k_nonzeros": int(np.count_nonzero(k)),
-            "k_pivot_min": float(pivots.min()), "k_pivot_max": float(pivots.max()),
-            "k_solver": "inverse" if use_inverse else "cholesky",
+            "b_nonzeros": int(b_host.nnz), "b_columns": int(columns.size),
+            "k_nonzeros": int(k_sparse.nnz),
+            "k_pivot_min": pivot_min, "k_pivot_max": pivot_max,
+            "k_solver": solver, **extra,
             "last_rebuild_seconds": float(elapsed),
         }
         return self
 
     # ---------------------------------------------------------------- algebra
     def k_solve(self, rhs):
+        if self._k_banded is not None:
+            return self._k_banded.solve(rhs)
         if self._k_inverse is not None:
             return self._k_inverse @ rhs
         host = sla.cho_solve((self._k_factor, True), np.asarray(asnumpy(rhs)), check_finite=False)
@@ -237,15 +336,19 @@ class KMatrixCorrection:
 
     def _project(self, residual):
         """(G^-1 - G^-1 B^T K^-1 B G^-1) r"""
-        scaled = self.driver.prec * residual
-        return scaled - self.driver.prec * (self.BT @ self.k_solve(self.B @ scaled))
+        out = self.driver.prec * residual
+        part = out[self._columns]
+        out[self._columns] = part - self._prec_columns * (
+            self._bt_compact @ self.k_solve(self._b_compact @ part)
+        )
+        return out
 
     def solve(self, rhs_edge, rhs_constraint, psi, dt):
         """Projected PCG.  Returns (dpsi, lam, iterations, info)."""
         drv = self.driver
         prec = drv.prec
         b = rhs_edge.copy()
-        b[drv.dir_mask] = 0.0
+        b[drv._mask_index("dir_mask")] = 0.0
         xnorm_raw = float(psi.dot(psi)) + 1.0e-16
         xnorm = max(xnorm_raw, self.xnorm_min)
         x = prec * (self.BT @ self.k_solve(rhs_constraint))      # feasible start

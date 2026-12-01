@@ -82,15 +82,65 @@ class OperatorTests(unittest.TestCase):
         self.assertLess(np.linalg.norm(k @ solution - rhs) / np.linalg.norm(rhs), 1e-9)
         self.assertGreater(km.k_info["k_pivot_min"], 0.0)
 
-    def test_inverse_and_cholesky_backends_agree(self):
+    def test_banded_inverse_and_cholesky_backends_agree(self):
         drv = self.driver
-        other = KMatrixCorrection(drv, self.runtime.ib, k_solver="cholesky")
-        other.rebuild(drv.ib_markers, drv.ib_ds)
-        self.assertEqual(other.k_info["k_solver"], "cholesky")
-        self.assertEqual(self.km.k_info["k_solver"], "inverse")
+        self.assertEqual(self.km.k_info["k_solver"], "banded")          # what "auto" selects
         rhs = np.random.default_rng(3).standard_normal(self.km.n3)
-        a, b = self.km.k_solve(rhs), other.k_solve(rhs)
-        self.assertLess(np.linalg.norm(a - b) / np.linalg.norm(b), 1e-9)
+        reference = self.km.k_solve(rhs)
+        for name in ("inverse", "cholesky"):
+            other = KMatrixCorrection(drv, self.runtime.ib, k_solver=name)
+            other.rebuild(drv.ib_markers, drv.ib_ds)
+            self.assertEqual(other.k_info["k_solver"], name)
+            self.assertLess(np.linalg.norm(other.k_solve(rhs) - reference) / np.linalg.norm(reference), 1e-11)
+            self.assertAlmostEqual(other.k_info["k_nonzeros"], self.km.k_info["k_nonzeros"])
+        with self.assertRaises(ValueError):
+            KMatrixCorrection(drv, self.runtime.ib, k_solver="lu")
+
+    def test_banded_factor_solves_a_matrix_of_many_blocks(self):
+        import scipy.sparse as sp
+        from ib_constraint import BandedFactor
+        rng = np.random.default_rng(11)
+        n, half = 400, 9
+        offsets = range(-half, half + 1)
+        bands = [rng.standard_normal(n - abs(o)) for o in offsets]
+        a = sp.diags(bands, list(offsets), format="csr")
+        matrix = (a @ a.T + 5.0 * sp.identity(n)).tocsr()               # positive definite, half bandwidth 18
+        shuffle = rng.permutation(n)                                    # hide the band from the factorisation
+        matrix = matrix[shuffle][:, shuffle].tocsr()
+        dense = matrix.toarray()
+        rhs = rng.standard_normal(n)
+        original = BandedFactor.minimum_block
+        BandedFactor.minimum_block = 1
+        try:
+            factor = BandedFactor(matrix)
+        finally:
+            BandedFactor.minimum_block = original
+        self.assertGreater(factor.blocks, 4)
+        self.assertLess(factor.band, n // 4)
+        self.assertLess(factor.stored_values, n * n // 2)
+        solution = asnumpy(factor.solve(xp.asarray(rhs)))
+        np.testing.assert_allclose(solution, np.linalg.solve(dense, rhs), rtol=0, atol=1e-11 * np.abs(solution).max())
+        pivots = np.diag(np.linalg.cholesky(dense[np.ix_(asnumpy(factor._order), asnumpy(factor._order))]))
+        self.assertAlmostEqual(factor.pivot_min, pivots.min(), places=10)
+        self.assertAlmostEqual(factor.pivot_max, pivots.max(), places=10)
+        one_block = BandedFactor(matrix)                                # default block size: one dense block
+        self.assertEqual(one_block.blocks, 1)
+        np.testing.assert_allclose(asnumpy(one_block.solve(xp.asarray(rhs))), solution, rtol=0,
+                                   atol=1e-11 * np.abs(solution).max())
+        indefinite = (matrix - 50.0 * sp.identity(n)).tocsr()
+        with self.assertRaises(np.linalg.LinAlgError):
+            BandedFactor(indefinite)
+
+    def test_projection_on_the_columns_of_b_is_the_full_projection(self):
+        km, prec = self.km, self.driver.prec
+        residual = xp.asarray(np.random.default_rng(12).standard_normal(self.runtime.core.nedge))
+        scaled = prec * residual
+        expected = scaled - prec * (km.BT @ km.k_solve(km.B @ scaled))
+        projected = km._project(residual)
+        np.testing.assert_array_equal(asnumpy(projected), asnumpy(expected))
+        self.assertLess(km.k_info["b_columns"], self.runtime.core.nedge)
+        constraint = km.B @ projected                                   # the projection lies in the null space of B
+        self.assertLess(float(xp.linalg.norm(constraint)), 1e-10 * float(xp.linalg.norm(km.B @ scaled)))
 
     def test_projected_cg_solves_the_saddle_point_system(self):
         drv, core, km = self.driver, self.runtime.core, self.km

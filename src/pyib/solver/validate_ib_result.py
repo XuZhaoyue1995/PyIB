@@ -509,7 +509,7 @@ def _validate_config(config_value: Any) -> dict[str, Any]:
              "config.ib.k_matrix.xnorm_min must be non-negative")
     _require(_json_int(k_matrix["patch_size"], "config.ib.k_matrix.patch_size", minimum=1) in (1, 2, 4),
              "config.ib.k_matrix.patch_size must be 1, 2 or 4")
-    _require(_json_string(k_matrix["k_solver"], "config.ib.k_matrix.k_solver") in ("auto", "inverse", "cholesky"),
+    _require(_json_string(k_matrix["k_solver"], "config.ib.k_matrix.k_solver") in ("auto", "banded", "inverse", "cholesky"),
              "unsupported config.ib.k_matrix.k_solver")
     _json_number(ib["radius"], "config.ib.radius", positive=True)
     try:

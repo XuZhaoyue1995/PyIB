@@ -403,8 +403,8 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     if isinstance(k_matrix["patch_size"], bool) or k_matrix["patch_size"] not in (1, 2, 4):
         raise CaseConfigError("ib.k_matrix.patch_size must be 1, 2 or 4")
     k_matrix["patch_size"] = int(k_matrix["patch_size"])
-    if k_matrix["k_solver"] not in ("auto", "inverse", "cholesky"):
-        raise CaseConfigError("ib.k_matrix.k_solver must be 'auto', 'inverse' or 'cholesky'")
+    if k_matrix["k_solver"] not in ("auto", "banded", "inverse", "cholesky"):
+        raise CaseConfigError("ib.k_matrix.k_solver must be 'auto', 'banded', 'inverse' or 'cholesky'")
     if k_matrix["enabled"]:
         if force_mode != "accumulated_explicit" or ib["implicit"]:
             raise CaseConfigError(

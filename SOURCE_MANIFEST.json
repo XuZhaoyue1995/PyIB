@@ -29,11 +29,11 @@
     {
       "source_relative_path": "solver/ib_case.py",
       "package_path": "src/pyib/solver/ib_case.py",
-      "sha256": "8928e22d8c64816a27893acc842add571d2985bd2866b7dc69cc39e91ce7b836",
-      "bytes": 79752,
+      "sha256": "450948d67013198a171f9f2dd5a452dbc85e4e8b659b51404320bbc3e3cd6524",
+      "bytes": 79772,
       "original_source_sha256": "09f0657f7ed1c3f453604e3b4e74170dbc4804c14a0938aa3675b60f315ab240",
       "original_source_bytes": 71161,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Configuration ib.k_matrix (default off), solver.operator, output.residual_state; result schema 7 / checkpoint schema 5. 2026-11-30: solver.cg_reference_speed accepts 'auto' (new default, resolved when the case is read); solver.cg_precision; result schema 8, checkpoint schema 6."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Configuration ib.k_matrix (default off), solver.operator, output.residual_state; result schema 7 / checkpoint schema 5. 2026-11-30: solver.cg_reference_speed accepts 'auto' (new default, resolved when the case is read); solver.cg_precision; result schema 8, checkpoint schema 6. 2026-12-01: ib.k_matrix.k_solver accepts banded."
     },
     {
       "source_relative_path": "solver/ib_core_np.py",
@@ -104,11 +104,11 @@
     {
       "source_relative_path": "solver/validate_ib_result.py",
       "package_path": "src/pyib/solver/validate_ib_result.py",
-      "sha256": "b79788b28a1cdfe03338068f19903953fb0ba7a986bee46aa7283dda2a1a698d",
-      "bytes": 83590,
+      "sha256": "c7c259d63490c18bf69711ae2484e3346aa4cd4af49ddba28f89de53cbfd1b81",
+      "bytes": 83600,
       "original_source_sha256": "22790438a354d868b2b32ba0d911d3071a31f47214235830799b23b2a62dc8fb",
       "original_source_bytes": 79693,
-      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Accepts the new configuration keys, result schema 7 and K-matrix runs. 2026-11-30: accepts solver.cg_precision; result schema 8, checkpoint schema 6."
+      "change_note": "Optional CPU CSR selection and/or strict execution identity in result schema 6/checkpoint schema 4; numerical algorithms retained. 2026-11-17: Accepts the new configuration keys, result schema 7 and K-matrix runs. 2026-11-30: accepts solver.cg_precision; result schema 8, checkpoint schema 6. 2026-12-01: accepts k_solver banded."
     },
     {
       "source_relative_path": "solver/ib_cpu_sparse.py",
@@ -129,10 +129,10 @@
     {
       "source_relative_path": "solver/ib_constraint.py",
       "package_path": "src/pyib/solver/ib_constraint.py",
-      "sha256": "89f4b762b1cedf370f1d832d82f676d1159f626d14e8b34e34d8df3301ebf7de",
-      "bytes": 16920,
+      "sha256": "59e60e8726e8e2791df230c55b84ea0532b1d2c899743e94c6dab667b258c092",
+      "bytes": 22129,
       "origin": "added_ibfast_methods_20261117",
-      "change_note": "K-matrix force correction: port of IBFast src/ibf_pcg.f90 (ib_update='pcg'); off by default."
+      "change_note": "K-matrix force correction: port of IBFast src/ibf_pcg.f90 (ib_update='pcg'); off by default. 2026-12-01: K is factorised as a banded (block-tridiagonal) sparse matrix by default (k_solver banded; inverse and cholesky kept); the projection works on the columns of B only."
     },
     {
       "source_relative_path": "solver/ib_patches.py",

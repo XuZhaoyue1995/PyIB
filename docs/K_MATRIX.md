@@ -65,11 +65,59 @@ pyib-postprocess runs/k_matrix/final_field.npz --two-sided
 | `max_iterations` | `5000` | iteration limit of one constrained solve |
 | `xnorm_min` | `0.0` | lower bound of `\|psi\|^2` in the absolute part of the stopping test (see below) |
 | `patch_size` | `1` | markers per constraint patch: 1 (every marker), 2 or 4 |
-| `k_solver` | `"auto"` | `"inverse"` (explicit `K^-1`, one dense product per solve), `"cholesky"` (factor kept on the host) or `"auto"` (inverse while it fits) |
+| `k_solver` | `"auto"` | how `K` is factorised: `"banded"` (sparse `K` reordered to a band and factorised block by block; what `"auto"` selects), `"inverse"` (dense, explicit `K^-1`, one dense product per solve) or `"cholesky"` (dense factor kept on the host) |
 
 Requirements: `runtime.precision = "float64"`, `ib.force_mode =
 "accumulated_explicit"`, `ib.implicit = false`.  Both `cpu` and `cuda` devices
 are supported; `K` is always assembled and factorised on the host.
+
+## Factorisation of `K`
+
+A constraint couples only to the constraints whose kernels overlap its own, so
+`K` is sparse: 147 non-zeros per row on the sphere benchmark at every
+resolution, 6.1% of the matrix at D16 and 1.5% at D32.  `k_solver = "banded"`
+uses this.  The rows are reordered by reverse Cuthill-McKee, which gathers the
+entries in a band, and cut into consecutive blocks at least as wide as the
+band; the matrix is then block tridiagonal and is factorised block by block
+with dense Cholesky factorisations of the diagonal blocks.  The inverses of
+those small triangular factors are stored, so one solve is two sweeps of dense
+matrix-vector products and runs on the device of the solver.  Work grows with
+`n b^2` and storage with `n b` for `n` constraints and half bandwidth `b`
+instead of `n^3` and `n^2`.  A matrix without band structure gives one block,
+which is the dense factorisation.
+
+`"inverse"` and `"cholesky"` are the dense methods of `0.2.0`, kept for
+comparison; `"auto"` selected between them in `0.2.0` and selects `"banded"`
+now.  The three agree to rounding (unit test, 1e-11).  On the CPU the bundled
+K-matrix example run with `"inverse"` is bit-identical to the source before the
+change; with `"banded"` the body force of the D8 oscillating sphere stays within
+4.4e-10 of the dense run over 560 steps (largest difference relative to the
+largest force; 127,069 against 127,040 CG iterations), and within 1.7e-10 over
+the first 20 steps at D16.
+
+Measured on 2026-12-01 on the CPU (i9-9900K, 4 threads, the workstation in
+other use; each figure is the time of the operation alone, repeated three to
+ten times):
+
+| | D8, 603 constraints | D16, 2,412 | D32, 9,651 |
+|---|---:|---:|---:|
+| Half bandwidth after reordering / blocks | 360 / 1 | 617 / 3 | 1,148 / 8 |
+| Rebuild of `K`, dense inverse | 0.028 s | 0.48 s | 10.2 s |
+| Rebuild of `K`, banded | 0.025 s | 0.16 s | 0.83 s |
+| One projection, dense inverse | 0.35 ms | 4.05 ms | 43.9 ms |
+| One projection, banded | 0.36 ms | 4.34 ms | 24.7 ms |
+| One Helmholtz product, for comparison | 1.4–2.5 ms | 13.5 ms | 109–115 ms |
+| Stored factor | 2.8 MiB (dense inverse 2.8 MiB) | 25 MiB (44 MiB) | 167 MiB (711 MiB) |
+
+The gain grows with the size: nothing at D8, where the band is more than half
+the matrix; at D32 the rebuild is 12 times faster.  Whole runs on the busy
+machine did not resolve the difference at D8 and D16 (their times varied by
+more than the saving).  Not measured on CUDA yet.
+
+The projection of every CG iteration applies `B`, the solve with `K` and `B^T`.
+`B` has entries on the edges near the body only (48,078 of 3,637,824 edges at
+D32), so these three steps work on that part of the edge vector; the result is
+bit-identical to the product with the whole vector.
 
 The stopping test is the one of the Helmholtz solve,
 `r·g <= max(|psi|^2, xnorm_min) tol1^2 + tolerance^2 (r·g)_0` with
@@ -178,10 +226,12 @@ thousands.
 
 ## Limits
 
-- `K` is dense: memory `8 (3 N)^2` bytes for `N` constraints and a
-  factorisation of `(3N)^3 / 3` operations — every step for a moving body.  One
-  constraint per marker is practical up to a few thousand markers; beyond that
-  use patches.
+- `K` is rebuilt and factorised on the host every step for a moving body.  With
+  the banded factorisation the cost depends on the bandwidth the reordering
+  reaches: 12% of the order on the sphere at D32.  Surfaces that give a wide
+  band (several bodies close together were not tried) fall back towards the
+  dense cost, `(3N)^3 / 3` operations and `8 (3N)^2` bytes for `N` constraints;
+  patches reduce `N`.
 - Dependent constraints (markers much closer than one cell, two surfaces closer
   than the kernel width) make `K` singular; the run stops with an error.
 - The standard runner (`pyib-run`) is set up for sphere cases only, so the
