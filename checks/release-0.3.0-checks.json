@@ -2,7 +2,7 @@
   "schema_version": 1,
   "prepared_utc": "2026-12-01T14:39:13.654058+00:00",
   "release": "0.3.0",
-  "checked_tree": "commit 47bb47f (Release PyIB 0.3.0), exported with git archive into an empty directory; the tagged commit adds only this record and its row in checks/README.md",
+  "checked_tree": "commit 47bb47f (Release PyIB 0.3.0), exported with git archive into an empty directory; the commits after it up to the tagged one add this record, its row in checks/README.md and the D32 CUDA measurements of the K-matrix correction to the documents and to speed-20261201.json, no source file",
   "environment": {
     "os": "Windows 11",
     "python": "3.12.5",
@@ -33,8 +33,7 @@
   "not_checked_for_this_release": [
     "the optional OpenMP extension on Linux (last built and tested on 2026-11-17, see upgrade-20261117.json)",
     "installation of the gpu extra from the wheel; the CUDA runs of speed-20261201.json used solver sources from a source tree with CuPy 13.6",
-    "a D40 benchmark run and a six-period run with the K-matrix correction (see speed-20261201.json)",
-    "the merged-block form of the banded K solver at a size that selects it on CUDA (more than 4,096 constraints)"
+    "a D40 benchmark run and a six-period run with the K-matrix correction (see speed-20261201.json)"
   ],
   "distribution_files": "built from the tagged commit; their SHA-256 values are listed in the notes of the GitHub release v0.3.0"
 }

@@ -386,11 +386,71 @@
       },
       "note": "old = source of commit 9a37986, new = commit 8794d45; four runs one after the other on 2026-12-01"
     },
-    "not_run": "the merged-block form, selected on CUDA above 4,096 constraints, was timed at D16 only (forced); no case of that size was run on CUDA; no six-period run with the correction was repeated",
+    "not_run": "no six-period run with the correction was repeated; D32 with the correction on CUDA was run for 5 steps only",
     "tried_and_dropped": {
       "lagged_inverse_as_preconditioner_d16": "CG on K of shifted markers preconditioned by the exact inverse of the unshifted K; iterations to relative residuals 1e-6 / 1e-9 / 1e-12: shift 0.004 cells 4 / 7 / 9, 0.02 cells 8 / 12 / 15, 0.05 cells 14 / 21 / 27, 0.1 cells 27 / 39 / 50, 0.18 cells 50 / 74 / 94; a shift of one cell reproduces K",
       "superlu_d32": "fill 10 to 12 times the non-zeros of K, factorisation 1.7 to 5.6 s, solve 16 ms",
       "lapack_banded_cholesky_d32": "factorisation 0.27 s, solve 10.6 ms on the host; not used because the solve has to run on the device"
+    },
+    "cuda_d32_each_operation_timed_alone": {
+      "conditions": "2026-12-01, another program holding 3.3 GB of the card, CuPy memory pool capped at 4.2 GB with fallback to direct allocations",
+      "constraints": 9651,
+      "half_bandwidth": 1148,
+      "blocks": 8,
+      "rebuild_seconds": {
+        "cholesky_factor_on_host": [
+          2.95,
+          3.03
+        ],
+        "dense_inverse": [
+          10.36,
+          10.5
+        ],
+        "banded_default_merged_blocks": [
+          1.02,
+          1.17
+        ]
+      },
+      "k_solve_ms": {
+        "cholesky_factor_on_host": 1138,
+        "dense_inverse": 3.08,
+        "banded_default_merged_blocks": 1.34
+      },
+      "projection_ms": {
+        "cholesky_factor_on_host": 1129,
+        "dense_inverse": 3.51,
+        "banded_default_merged_blocks": 1.71
+      },
+      "helmholtz_product_ms": [
+        4.27,
+        4.85
+      ],
+      "factor_on_device_MiB": {
+        "dense_inverse": 711,
+        "banded_default_merged_blocks": 333
+      },
+      "k_solve_relative_residual": {
+        "cholesky_factor_on_host": 2.7e-14,
+        "dense_inverse": 4.2e-14,
+        "banded_default_merged_blocks": 7e-14
+      },
+      "note": "'cholesky' is what k_solver 'auto' selected in 0.2.0 at this size on CUDA (inverse above its 512 MiB limit); no run was made that way"
+    },
+    "cuda_d32_first_5_steps_cg_reference_speed_0_02": {
+      "stepping_seconds_dense_inverse_banded": [
+        67.0,
+        19.7
+      ],
+      "rebuild_seconds_dense_inverse_banded": [
+        49.14,
+        5.43
+      ],
+      "body_force_x_max_abs_diff_over_max_abs": 1.07e-12,
+      "force_fluid_x_max_abs_diff_over_max_abs": 6.41e-13,
+      "cg_iterations_all_constrained_solves_both_runs": 1557,
+      "largest_inner_solve_cg_iterations_equal_at": "5 of 5 steps",
+      "pyib_validate_banded": "VALID: case=D32_kmatrix_5steps backend=cuda/cupy precision=float64 step=5 history_rows=5 coverage=full_field force_balance_max=1.659416e-16 atol=1.000000e-09",
+      "source": "commit 8794d45 for both runs (k_solver 'auto' and 'inverse')"
     }
   },
   "cpu_bit_for_bit": {

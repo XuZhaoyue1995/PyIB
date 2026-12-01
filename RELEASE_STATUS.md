@@ -42,8 +42,8 @@ error and 2.5299% for the D32 corrected pressure error, the figures of the
 `0.2.0` run with the floor; the archived figures without the floor are
 5.2690% and 2.5300%.  **D40 was not run with `0.3.0`**; its figures above are
 those of `0.1.0rc2`, reproduced by `0.2.0`.  The K-matrix changes were checked
-against the dense method on the CPU at D8 and D16 and on CUDA at D16; the form
-used on CUDA above 4,096 constraints was not run at that size on CUDA
+against the dense method on the CPU at D8 and D16 and on CUDA at D16 (40
+steps) and D32 (5 steps); no six-period run with the correction was repeated
 ([record](checks/speed-20261201.json)).
 
 ## Changes in 0.2.0 — 2026-11-22

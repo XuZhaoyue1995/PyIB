@@ -129,8 +129,9 @@ evaluated with the definitions of the tables above.  The record is
   repeated on CUDA.
 - K-matrix correction, banded against dense factorisation of `K`: body force
   within 4.4e-10 over 560 steps at D8 (CPU), 1.7e-10 over 20 steps at D16
-  (CPU) and 5.2e-10 over 40 steps at D16 (CUDA).  The six-period D16 run with
-  the correction (last table of this document) was not repeated.
+  (CPU), 5.2e-10 over 40 steps at D16 (CUDA) and 1.1e-12 over 5 steps at D32
+  with the floor (CUDA).  The six-period D16 run with the correction (last
+  table of this document) was not repeated.
 
 ## Checks of the changes between `0.1.0rc2` and `0.2.0` (2026-11-17 to 2026-11-22)
 

@@ -246,7 +246,8 @@ halve the residual is followed by float64 cycles.
 measurements are in [K_MATRIX.md](K_MATRIX.md).  In short: rebuilding `K` at
 D32 on the CPU takes 0.83 s instead of 10.2 s; on CUDA at D16 the first 40
 steps with the correction take 58.9 s instead of 69.0 s, and 25.4 s instead of
-34.9 s with the floor.  The automatic floor does not apply to runs with the
+34.9 s with the floor; at D32 the first 5 steps with the floor take 19.7 s
+instead of 67.0 s with the dense inverse.  The automatic floor does not apply to runs with the
 correction; `solver.cg_reference_speed` can be set for them as before.
 
 The measurements are recorded in `checks/index-lists-20261130.json` and
@@ -293,7 +294,7 @@ The comparisons are recorded in `checks/upgrade-20261117.json`.
 - One device only: there is no multi-GPU or distributed-memory path.
 - `K` of the K-matrix correction is still assembled and factorised on the host
   every step for a moving body; with the banded factorisation that takes 0.16 s
-  at D16 and 0.83 s at D32 on the CPU.  The form used on CUDA above 4,096
-  constraints was not run at that size on CUDA.
+  at D16 and 0.83 s at D32 on the CPU.  With the correction, D32 on CUDA was
+  run for 5 steps only and no six-period run was repeated.
 - The `openmp` backend (Linux only) was rebuilt and checked for bit-identical
   results on WSL on 2026-11-17, not timed, and not rebuilt for `0.3.0`.

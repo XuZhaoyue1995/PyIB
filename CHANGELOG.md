@@ -55,8 +55,11 @@ same conditions.  Tables and conditions are in
   0.16 s, at D8 no change; one projection at D32 43.9 ms to 24.7 ms; stored
   factor at D32 711 MiB to 167 MiB.  CUDA at D16, first 40 steps of the
   benchmark with the correction: 69.0 s to 58.9 s, and 34.9 s to 25.4 s with
-  `cg_reference_speed = 0.02`.  The form used on CUDA for more than 4,096
-  constraints was not run at that size on CUDA.
+  `cg_reference_speed = 0.02`.  CUDA at D32, first 5 steps with the
+  correction and that floor: 19.7 s against 67.0 s with the dense inverse
+  (rebuilds 5.4 s against 49.1 s), body force within 1.1e-12.  At that size
+  `"auto"` of `0.2.0` kept the dense factor on the host, where one solve with
+  `K` takes 1.1 s; it takes 1.3 ms now.
 - The projection of the constrained CG applies `B`, the solve with `K` and
   `B^T` on the edges `B` touches only (48,078 of 3,637,824 at D32); bit-identical
   to the product with whole edge vectors.

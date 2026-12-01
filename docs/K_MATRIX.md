@@ -138,9 +138,35 @@ CUDA, RTX 2080, D16 (2,412 constraints), 2026-12-01, another program holding
 
 Over the 40 steps the body force of the banded run stays within 5.2e-10 of the
 dense run without the floor (24,115 against 23,900 CG iterations) and within
-5.7e-12 with it (same iteration count in every step).  The merged-block form
-was timed at D16 only, where it is not selected by default; **no case large
-enough to select it was run on CUDA** (D32 has 9,651 constraints).
+5.7e-12 with it (same iteration count in every step).
+
+CUDA, same card, D32 (9,651 constraints, where the merged-block form is
+selected), 2026-12-01, another program holding 3.3 GB of the card, CuPy memory
+pool capped at 4.2 GB:
+
+| | Dense factor on the host (`"cholesky"`) | Dense inverse (`"inverse"`) | Banded, default |
+|---|---:|---:|---:|
+| Rebuild of `K`, timed alone | 3.0 s | 10.4 s | 1.0–1.2 s |
+| One solve with `K`, timed alone | 1,138 ms | 3.08 ms | 1.34 ms |
+| One projection, timed alone | 1,129 ms | 3.51 ms | 1.71 ms |
+| One Helmholtz product, for comparison | 4.9 ms | 4.4 ms | 4.3 ms |
+| Factor on the device | — (host) | 711 MiB | 333 MiB |
+| First 5 steps of the benchmark with `cg_reference_speed = 0.02`, stepping time | not run | 67.0 s | 19.7 s |
+| of which rebuilding `K` | | 49.1 s | 5.4 s |
+
+- Over the 5 steps the body force of the banded run stays within 1.1e-12 of
+  the run with the dense inverse, with the same CG iteration count in every
+  step (1,557 in the 20 constrained solves); the result passes `pyib-validate`.
+- `"cholesky"` is what `"auto"` selected in `0.2.0` at this size on CUDA (the
+  inverse exceeds the 512 MiB it allowed on the device): every solve with `K`
+  went to the host and took 1.1 s, about 250 times a Helmholtz product.  No run
+  was made that way; at some 300 iterations per step it would take minutes per
+  step.
+- At this size the merged blocks are faster per solve than one product with
+  the dense inverse, which reads 711 MiB.
+- A step with the correction and the floor took 3.7 s here; the explicit update
+  with the floor takes 3.6 s per step at D32 ([PERFORMANCE.md](PERFORMANCE.md)).
+  Five steps from the start do not show the cost over a period.
 
 The projection of every CG iteration applies `B`, the solve with `K` and `B^T`.
 `B` has entries on the edges near the body only (48,078 of 3,637,824 edges at
