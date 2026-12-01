@@ -7,6 +7,7 @@ numbers.
 
 | File | Date | What it records |
 |---|---|---|
+| [release-0.3.0-checks.json](release-0.3.0-checks.json) | 2026-12-01 | Build, installation, example-run and test checks of the `0.3.0` release. |
 | [speed-20261201.json](speed-20261201.json) | 2026-12-01 | `0.3.0`: six-period benchmark runs at D16 and D32 with the automatic floor, with mixed precision and with the floor off (metrics, comparison with the `0.2.0` runs, timings; D40 not run); banded factorisation of `K` of the K-matrix correction against the dense one on CPU and CUDA; trials that were not kept. Summarised in [PERFORMANCE](../docs/PERFORMANCE.md), [K_MATRIX](../docs/K_MATRIX.md) and [VALIDATION](../docs/VALIDATION.md). |
 | [index-lists-20261130.json](index-lists-20261130.json) | 2026-11-30 | First change of `0.3.0`: time breakdown of a step with the stopping floor on CUDA and CPU, the change from boolean-mask indexing to index lists, and the comparison of the results of the two sources. Summarised in [PERFORMANCE](../docs/PERFORMANCE.md). |
 | [release-0.2.0-checks.json](release-0.2.0-checks.json) | 2026-11-22 | Build, installation, example-run and test checks of the `0.2.0` release. |
